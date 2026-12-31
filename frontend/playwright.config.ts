@@ -26,7 +26,15 @@ export default defineConfig({
     },
     // E2E_FULL_STACK=1 also starts the Go API (needs `make up` first).
     ...(fullStack
-      ? [{ command: 'make -C .. api', url: 'http://localhost:8080/readyz', reuseExistingServer: !process.env.CI, timeout: 180_000 }]
+      ? [
+          {
+            command: 'make -C .. api-e2e',
+            url: 'http://localhost:8080/readyz',
+            // Never reuse a `make api` that may be wired to a real SMTP server.
+            reuseExistingServer: false,
+            timeout: 180_000,
+          },
+        ]
       : []),
   ],
 })

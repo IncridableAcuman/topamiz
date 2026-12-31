@@ -17,7 +17,7 @@ cd frontend && npm install && npm run dev   # Web: http://localhost:5173
 
 Tekshirish: `curl localhost:8080/readyz` → `{"status":"ok",...}`.
 
-- Emaillar (tasdiqlash, parol tiklash) dev'da **Mailpit**'ga tushadi: http://localhost:8025
+- Emaillar (tasdiqlash, parol tiklash) dev'da **Mailpit**'ga tushadi: http://localhost:8025. `.env` da haqiqiy SMTP berilsa, `make api` haqiqiy xat yuboradi; E2E esa (`make api-e2e`) har doim Mailpit'dan foydalanadi.
 - Birinchi administrator: ro'yxatdan o'ting, so'ng `make admin EMAIL=siz@example.uz`
 
 Docker ichida API ham: `docker compose --profile full up --build`.
