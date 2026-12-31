@@ -24,6 +24,7 @@ const (
 	AuthLogout              = "auth.logout"
 	AuthRefreshReuse        = "auth.refresh_reuse_detected"
 	AuthEmailVerified       = "auth.email_verified"
+	AuthAccountDeleted      = "auth.account_deleted"
 	AuthPasswordResetReq    = "auth.password_reset_requested"
 	AuthPasswordReset       = "auth.password_reset"
 	AuthPasswordChanged     = "auth.password_changed"

@@ -164,3 +164,7 @@ func RequireRole(roles ...Role) func(http.Handler) http.Handler {
 // ErrOwnCase: staff may not review or decide a case they take part in
 // (their own claim, listing, conversation or payment).
 var ErrOwnCase = httpx.NewError(http.StatusForbidden, "own_case", "O'zingiz ishtirok etgan ishni ko'rib chiqa olmaysiz")
+
+// ErrDeleteBlocked: the account still takes part in something another
+// person depends on (an undecided claim, a dispute, a handover, money).
+var ErrDeleteBlocked = httpx.NewError(http.StatusConflict, "account_busy", "Hisobni o'chirishdan oldin ochiq arizalar, nizolar, topshirishlar va to'lovlarni yakunlang")

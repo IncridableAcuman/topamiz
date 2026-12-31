@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Laptop, LogOut, Smartphone } from 'lucide-react'
+import { Laptop, LogOut, Smartphone, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -7,10 +8,21 @@ import { describedBy } from '@/components/forms/described-by'
 import { Field } from '@/components/forms/field'
 import { PasswordInput, PasswordRules } from '@/components/forms/password-input'
 import { SubmitButton } from '@/components/forms/submit-button'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useChangePassword, useRevokeOtherSessions, useRevokeSession, useSessions } from '@/features/auth/hooks'
+import { useChangePassword, useDeleteAccount, useRevokeOtherSessions, useRevokeSession, useSessions } from '@/features/auth/hooks'
 import { type ChangePasswordValues, changePasswordSchema } from '@/features/auth/schemas'
+import { ApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/form-errors'
 import { formatDateTime } from '@/lib/format'
 import { describeUserAgent } from '@/lib/user-agent'
@@ -25,6 +37,9 @@ export function SecurityPage() {
       </SectionCard>
       <SectionCard title={t('security.sessionsTitle')} description={t('security.sessionsDesc')}>
         <SessionsList />
+      </SectionCard>
+      <SectionCard title={t('security.deleteTitle')} description={t('security.deleteDesc')}>
+        <DeleteAccount />
       </SectionCard>
     </div>
   )
@@ -144,6 +159,63 @@ function SessionsList() {
           <LogOut aria-hidden /> {t('security.revokeOthers')}
         </Button>
       )}
+    </div>
+  )
+}
+
+function DeleteAccount() {
+  const { t } = useTranslation()
+  const del = useDeleteAccount()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    del.mutate(password, {
+      onSuccess: () => toast.success(t('security.deleted')),
+      onError: (err) => {
+        const field = err instanceof ApiError ? err.fields?.password : undefined
+        setError(field ?? (err instanceof Error ? err.message : null))
+      },
+    })
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">{t('security.deleteBlocked')}</p>
+      <Button variant="outline" size="lg" className="h-10 text-destructive hover:text-destructive" onClick={() => setOpen(true)}>
+        <Trash2 aria-hidden /> {t('security.deleteOpen')}
+      </Button>
+      <AlertDialog open={open} onOpenChange={(v) => (setOpen(v), v || (setPassword(''), setError(null)))}>
+        <AlertDialogContent>
+          <form onSubmit={submit} noValidate className="space-y-4">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('security.deleteConfirmTitle')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('security.deleteConfirmLead')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <Field id="delete_password" label={t('security.deletePassword')} error={error ?? undefined}>
+              <Input
+                id="delete_password"
+                type="password"
+                autoComplete="current-password"
+                className="h-11"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={!!error}
+                aria-describedby={describedBy('delete_password', error ?? undefined)}
+              />
+            </Field>
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button">{t('security.deleteCancel')}</AlertDialogCancel>
+              <Button type="submit" variant="destructive" disabled={!password || del.isPending}>
+                {t('security.deleteSubmit')}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

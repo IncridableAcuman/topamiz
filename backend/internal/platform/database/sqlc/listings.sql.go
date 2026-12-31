@@ -282,6 +282,21 @@ func (q *Queries) DeleteListingImage(ctx context.Context, arg DeleteListingImage
 	return i, err
 }
 
+const deleteListingsOfUser = `-- name: DeleteListingsOfUser :execrows
+UPDATE listings SET deleted_at = now(), private_details = '', private_details_enc = NULL
+WHERE owner_id = $1 AND deleted_at IS NULL
+`
+
+// Account deletion: the owner's listings disappear and their private
+// verification details are erased (claims keep their own copies of answers).
+func (q *Queries) DeleteListingsOfUser(ctx context.Context, ownerID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteListingsOfUser, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const encryptListingPrivate = `-- name: EncryptListingPrivate :execrows
 UPDATE listings SET private_details_enc = $1, private_details = ''
 WHERE id = $2 AND private_details = $3

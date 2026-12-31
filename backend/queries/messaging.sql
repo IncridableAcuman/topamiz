@@ -175,3 +175,6 @@ SELECT
   (SELECT count(DISTINCT message_id) FROM message_reports WHERE status = 'open')::int           AS open_reports,
   (SELECT count(*) FROM handovers WHERE status = 'completed')::int                              AS handovers_completed,
   (SELECT count(*) FROM handovers WHERE status = 'handed_over' AND handed_over_at < now() - interval '48 hours')::int AS handovers_stalled;
+
+-- name: CountActiveHandoversForUser :one
+SELECT count(*) FROM handovers WHERE (owner_id = $1 OR finder_id = $1) AND status IN ('pending', 'handed_over');

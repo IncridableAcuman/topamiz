@@ -35,7 +35,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, full_name, locale)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (email) DO NOTHING
-RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type CreateUserParams struct {
@@ -70,12 +70,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale FROM users WHERE email = $1
+SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -97,12 +98,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale FROM users WHERE id = $1
+SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -124,12 +126,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUsersByIDs = `-- name: GetUsersByIDs :many
-SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale FROM users WHERE id = ANY($1::uuid[])
+SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error) {
@@ -157,6 +160,7 @@ func (q *Queries) GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Locale,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +173,7 @@ func (q *Queries) GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, e
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale FROM users
+SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at FROM users
 WHERE ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%' OR id::text = $1)
   AND ($2::text IS NULL OR role = $2)
   AND ($3::text IS NULL OR status = $3)
@@ -216,6 +220,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Locale,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -229,7 +234,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 
 const markEmailVerified = `-- name: MarkEmailVerified :one
 UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1
-RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 func (q *Queries) MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, error) {
@@ -251,6 +256,7 @@ func (q *Queries) MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -271,7 +277,7 @@ func (q *Queries) RehashUserPassword(ctx context.Context, arg RehashUserPassword
 
 const setUserLocale = `-- name: SetUserLocale :one
 UPDATE users SET locale = $2 WHERE id = $1
-RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type SetUserLocaleParams struct {
@@ -298,12 +304,13 @@ func (q *Queries) SetUserLocale(ctx context.Context, arg SetUserLocaleParams) (U
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const setUserRoleByEmail = `-- name: SetUserRoleByEmail :one
-UPDATE users SET role = $2 WHERE email = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+UPDATE users SET role = $2 WHERE email = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type SetUserRoleByEmailParams struct {
@@ -330,13 +337,14 @@ func (q *Queries) SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmail
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const updateUserAvatar = `-- name: UpdateUserAvatar :one
 UPDATE users SET avatar_key = $2 WHERE id = $1
-RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type UpdateUserAvatarParams struct {
@@ -363,6 +371,7 @@ func (q *Queries) UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -396,7 +405,7 @@ SET full_name = $2,
     phone = $3,
     phone_verified_at = CASE WHEN phone IS DISTINCT FROM $3 THEN NULL ELSE phone_verified_at END
 WHERE id = $1
-RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type UpdateUserProfileParams struct {
@@ -424,12 +433,13 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const updateUserRole = `-- name: UpdateUserRole :one
-UPDATE users SET role = $2 WHERE id = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+UPDATE users SET role = $2 WHERE id = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type UpdateUserRoleParams struct {
@@ -456,12 +466,13 @@ func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const updateUserStatus = `-- name: UpdateUserStatus :one
-UPDATE users SET status = $2 WHERE id = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale
+UPDATE users SET status = $2 WHERE id = $1 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale, deleted_at
 `
 
 type UpdateUserStatusParams struct {
@@ -488,6 +499,7 @@ func (q *Queries) UpdateUserStatus(ctx context.Context, arg UpdateUserStatusPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Locale,
+		&i.DeletedAt,
 	)
 	return i, err
 }

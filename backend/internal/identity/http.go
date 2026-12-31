@@ -57,6 +57,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Use(h.authn.Required, normal)
 		r.Post("/resend-verification", h.resendVerification)
 		r.Post("/change-password", h.changePassword)
+		r.Post("/delete-account", h.deleteAccount)
 		r.Get("/sessions", h.listSessions)
 		r.Delete("/sessions/{id}", h.revokeSession)
 		r.Post("/sessions/revoke-others", h.revokeOthers)
@@ -208,6 +209,22 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Password string `json:"password"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if err := h.svc.DeleteAccount(r.Context(), auth.MustPrincipal(r.Context()), in.Password); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	h.clearCookie(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 

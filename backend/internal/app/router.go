@@ -145,6 +145,10 @@ func New(d Deps) *App {
 		Notifier: notificationsSvc, Limits: d.Limits, Audit: rec, Log: d.Log,
 	})
 	claimsSvc.AddDecisionHook(messagingSvc)
+	// Account deletion: each module refuses (open work) or cleans up its own data.
+	for _, h := range []identity.AccountHook{claimsSvc, messagingSvc, rewardsSvc, listingsSvc, usersSvc} {
+		identitySvc.AddAccountHook(h)
+	}
 	hub := realtime.NewHub(d.Log)
 	realtimeH := realtime.NewHandler(hub, realtime.NewTickets(d.MediaSecret), authn, d.Limits, d.AllowedOrigins, d.Log)
 

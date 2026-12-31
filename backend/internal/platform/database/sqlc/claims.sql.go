@@ -172,6 +172,21 @@ func (q *Queries) CountListingQuestions(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const countOpenClaimsForUser = `-- name: CountOpenClaimsForUser :one
+SELECT (SELECT count(*) FROM claims c WHERE (c.claimant_id = $1 OR c.finder_id = $1) AND c.status IN ('pending', 'info_requested'))
+     + (SELECT count(*) FROM disputes d JOIN claims c ON c.id = d.claim_id
+        WHERE (c.claimant_id = $1 OR c.finder_id = $1) AND d.status IN ('open', 'investigating')) AS n
+`
+
+// Account deletion is refused while the user takes part in an undecided
+// claim or an unresolved dispute.
+func (q *Queries) CountOpenClaimsForUser(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countOpenClaimsForUser, userID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countOpenClaimsOnListing = `-- name: CountOpenClaimsOnListing :one
 SELECT count(*)::int FROM claims WHERE listing_id = $1 AND status IN ('pending', 'info_requested')
 `

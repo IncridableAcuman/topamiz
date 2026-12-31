@@ -109,3 +109,9 @@ SELECT
   COALESCE(sum(finder_amount) FILTER (WHERE status = 'paid' AND payout_status IN ('pending_payout', 'on_hold')), 0)::bigint AS pending_payout,
   count(*) FILTER (WHERE status = 'refund_requested')::int                            AS refund_requested
 FROM payments;
+
+-- name: CountOpenPaymentsForUser :one
+-- Money in flight or owed (incl. a finder's share awaiting payout) blocks
+-- account deletion: the person must stay reachable until it is settled.
+SELECT count(*) FROM payments WHERE (payer_id = $1 OR payee_id = $1)
+    AND (status IN ('pending', 'refund_requested') OR payout_status IN ('pending_payout', 'on_hold'));

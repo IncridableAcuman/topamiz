@@ -13,6 +13,10 @@ import (
 
 type Querier interface {
 	AddListingImage(ctx context.Context, arg AddListingImageParams) (ListingImage, error)
+	// Account deletion: the row stays (other people's records reference it),
+	// its personal data does not. The password hash is not a valid PHC string,
+	// so no password ever matches.
+	AnonymizeUser(ctx context.Context, id uuid.UUID) (User, error)
 	AnswerClaimQuestion(ctx context.Context, arg AnswerClaimQuestionParams) (int64, error)
 	ClaimCountsForListings(ctx context.Context, ids []uuid.UUID) ([]ClaimCountsForListingsRow, error)
 	ClaimHasDispute(ctx context.Context, claimID uuid.UUID) (bool, error)
@@ -23,10 +27,17 @@ type Querier interface {
 	ClaimantHistory(ctx context.Context, arg ClaimantHistoryParams) (ClaimantHistoryRow, error)
 	CloseListing(ctx context.Context, arg CloseListingParams) (Listing, error)
 	ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (uuid.UUID, error)
+	CountActiveHandoversForUser(ctx context.Context, ownerID uuid.UUID) (int64, error)
 	CountListingImages(ctx context.Context, listingID uuid.UUID) (int32, error)
 	CountListingQuestions(ctx context.Context, ids []uuid.UUID) ([]CountListingQuestionsRow, error)
 	CountOpenAppeals(ctx context.Context) (int32, error)
+	// Account deletion is refused while the user takes part in an undecided
+	// claim or an unresolved dispute.
+	CountOpenClaimsForUser(ctx context.Context, userID uuid.UUID) (int32, error)
 	CountOpenClaimsOnListing(ctx context.Context, listingID uuid.UUID) (int32, error)
+	// Money in flight or owed (incl. a finder's share awaiting payout) blocks
+	// account deletion: the person must stay reachable until it is settled.
+	CountOpenPaymentsForUser(ctx context.Context, payerID uuid.UUID) (int64, error)
 	// Same filters as ListPublicListings, grouped for the map view.
 	CountPublicListingsByRegion(ctx context.Context, arg CountPublicListingsByRegionParams) ([]CountPublicListingsByRegionRow, error)
 	CountUnreadInConversation(ctx context.Context, arg CountUnreadInConversationParams) (int32, error)
@@ -56,6 +67,9 @@ type Querier interface {
 	DeleteExpiredAuthData(ctx context.Context) error
 	DeleteListingImage(ctx context.Context, arg DeleteListingImageParams) (ListingImage, error)
 	DeleteListingQuestions(ctx context.Context, listingID uuid.UUID) error
+	// Account deletion: the owner's listings disappear and their private
+	// verification details are erased (claims keep their own copies of answers).
+	DeleteListingsOfUser(ctx context.Context, ownerID uuid.UUID) (int64, error)
 	// Suggestions that no longer pass the threshold and nobody has acted on.
 	DeleteStaleMatches(ctx context.Context, arg DeleteStaleMatchesParams) error
 	DueClaims(ctx context.Context, expiresAt time.Time) ([]Claim, error)

@@ -380,4 +380,5 @@ type User struct {
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
 	Locale            string     `json:"locale"`
+	DeletedAt         *time.Time `json:"deleted_at"`
 }

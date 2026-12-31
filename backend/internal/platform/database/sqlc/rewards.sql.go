@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const countOpenPaymentsForUser = `-- name: CountOpenPaymentsForUser :one
+SELECT count(*) FROM payments WHERE (payer_id = $1 OR payee_id = $1)
+    AND (status IN ('pending', 'refund_requested') OR payout_status IN ('pending_payout', 'on_hold'))
+`
+
+// Money in flight or owed (incl. a finder's share awaiting payout) blocks
+// account deletion: the person must stay reachable until it is settled.
+func (q *Queries) CountOpenPaymentsForUser(ctx context.Context, payerID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenPaymentsForUser, payerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAgreement = `-- name: CreateAgreement :one
 INSERT INTO reward_agreements (claim_id, owner_id, finder_id)
 VALUES ($1, $2, $3)

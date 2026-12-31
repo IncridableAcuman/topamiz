@@ -202,3 +202,33 @@ describe('header', () => {
     t.unsub()
   })
 })
+
+describe('account deletion', () => {
+  it('needs the password, shows server refusals and signs out on success', async () => {
+    let calls = 0
+    mockApi({
+      'POST /api/v1/auth/refresh': () => json(200, authResponse()),
+      'GET /api/v1/auth/sessions': () => json(200, { items: [] }),
+      'POST /api/v1/auth/delete-account': () => {
+        calls++
+        if (calls === 1) return apiError(422, 'validation_failed', 'Xato', { password: "Joriy parol noto'g'ri" })
+        if (calls === 2) return apiError(409, 'account_busy', 'Hisobni o‘chirishdan oldin ochiq arizalarni yakunlang')
+        return new Response(null, { status: 204 })
+      },
+    })
+    const user = userEvent.setup()
+    const { router } = renderApp('/account/security')
+    await user.click(await screen.findByRole('button', { name: 'Hisobni o‘chirish' }))
+    const dialog = await screen.findByRole('alertdialog')
+    const submit = within(dialog).getByRole('button', { name: 'Ha, o‘chirish' })
+    expect(submit).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Parol'), 'notogri-parol')
+    await user.click(submit)
+    expect(await within(dialog).findByText("Joriy parol noto'g'ri")).toBeInTheDocument()
+    await user.click(submit)
+    expect(await within(dialog).findByText(/ochiq arizalarni yakunlang/)).toBeInTheDocument()
+    await user.click(submit)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(calls).toBe(3)
+  })
+})

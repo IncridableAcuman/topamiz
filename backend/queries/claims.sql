@@ -127,3 +127,10 @@ SELECT
 
 -- name: ClaimHasDispute :one
 SELECT EXISTS (SELECT 1 FROM disputes WHERE claim_id = $1)::bool;
+
+-- name: CountOpenClaimsForUser :one
+-- Account deletion is refused while the user takes part in an undecided
+-- claim or an unresolved dispute.
+SELECT (SELECT count(*) FROM claims c WHERE (c.claimant_id = @user_id OR c.finder_id = @user_id) AND c.status IN ('pending', 'info_requested'))
+     + (SELECT count(*) FROM disputes d JOIN claims c ON c.id = d.claim_id
+        WHERE (c.claimant_id = @user_id OR c.finder_id = @user_id) AND d.status IN ('open', 'investigating')) AS n;

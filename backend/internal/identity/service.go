@@ -55,18 +55,19 @@ func DefaultConfig(appBaseURL string, refreshTTL, sessionMaxAge time.Duration) C
 }
 
 type Service struct {
-	pool       *pgxpool.Pool
-	q          *sqlc.Queries
-	hasher     *password.Hasher
-	issuer     *token.Issuer
-	mail       mailer.Mailer
-	limits     ratelimit.Store
-	audit      *audit.Recorder
-	cfg        Config
-	log        *slog.Logger
-	now        func() time.Time
-	sendBg     func(func()) // runs email sends; synchronous in tests
-	onVerified func(ctx context.Context, q *sqlc.Queries, u sqlc.User) error
+	pool         *pgxpool.Pool
+	q            *sqlc.Queries
+	hasher       *password.Hasher
+	issuer       *token.Issuer
+	mail         mailer.Mailer
+	limits       ratelimit.Store
+	audit        *audit.Recorder
+	cfg          Config
+	log          *slog.Logger
+	now          func() time.Time
+	sendBg       func(func()) // runs email sends; synchronous in tests
+	onVerified   func(ctx context.Context, q *sqlc.Queries, u sqlc.User) error
+	accountHooks []AccountHook
 }
 
 type Deps struct {

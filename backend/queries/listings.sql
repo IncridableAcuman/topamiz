@@ -185,3 +185,9 @@ WHERE private_details_enc IS NOT NULL AND id > @after ORDER BY id LIMIT 500;
 
 -- name: ResealListingPrivate :execrows
 UPDATE listings SET private_details_enc = @new_enc WHERE id = @id AND private_details_enc = @old_enc;
+
+-- name: DeleteListingsOfUser :execrows
+-- Account deletion: the owner's listings disappear and their private
+-- verification details are erased (claims keep their own copies of answers).
+UPDATE listings SET deleted_at = now(), private_details = '', private_details_enc = NULL
+WHERE owner_id = $1 AND deleted_at IS NULL;

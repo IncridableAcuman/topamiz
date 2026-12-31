@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const countActiveHandoversForUser = `-- name: CountActiveHandoversForUser :one
+SELECT count(*) FROM handovers WHERE (owner_id = $1 OR finder_id = $1) AND status IN ('pending', 'handed_over')
+`
+
+func (q *Queries) CountActiveHandoversForUser(ctx context.Context, ownerID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveHandoversForUser, ownerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUnreadInConversation = `-- name: CountUnreadInConversation :one
 SELECT count(*)::int
 FROM conversations c

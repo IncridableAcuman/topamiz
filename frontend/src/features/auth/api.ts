@@ -13,6 +13,7 @@ export const authApi = {
   forgotPassword: (email: string) => api.post<MessageResponse>(`${A}/forgot-password`, { email }, { skipAuth: true }),
   resetPassword: (token: string, password: string) => api.post<void>(`${A}/reset-password`, { token, password }, { skipAuth: true }),
   changePassword: (b: { current_password: string; new_password: string }) => api.post<void>(`${A}/change-password`, b),
+  deleteAccount: (password: string) => api.post<void>(`${A}/delete-account`, { password }),
   sessions: () => api.get<{ items: Session[] }>(`${A}/sessions`),
   revokeSession: (id: string) => api.delete<void>(`${A}/sessions/${id}`),
   revokeOthers: () => api.post<{ revoked: number }>(`${A}/sessions/revoke-others`),

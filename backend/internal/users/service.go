@@ -298,6 +298,9 @@ func (s *Service) ChangeRole(ctx context.Context, actor auth.Principal, id uuid.
 		if err != nil {
 			return err
 		}
+		if before.Status == "deleted" { // anonymized: nothing left to manage
+			return ErrUserNotFound
+		}
 		if u, err = q.UpdateUserRole(ctx, sqlc.UpdateUserRoleParams{ID: id, Role: role}); err != nil {
 			return err
 		}
@@ -331,6 +334,9 @@ func (s *Service) ChangeStatus(ctx context.Context, actor auth.Principal, id uui
 		}
 		if err != nil {
 			return err
+		}
+		if before.Status == "deleted" { // anonymized: nothing left to manage
+			return ErrUserNotFound
 		}
 		if actor.Role != auth.RoleAdmin && auth.Role(before.Role) != auth.RoleUser {
 			return auth.ErrForbidden

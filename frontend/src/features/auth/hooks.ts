@@ -41,6 +41,22 @@ export const useForgotPassword = () => useMutation({ mutationFn: authApi.forgotP
 export const useResetPassword = () =>
   useMutation({ mutationFn: ({ token, password }: { token: string; password: string }) => authApi.resetPassword(token, password) })
 
+/** Deletes (anonymizes) the account, then signs out locally everywhere. */
+export function useDeleteAccount() {
+  const qc = useQueryClient()
+  const signOut = useAuthStore((s) => s.signOut)
+  const navigate = useNavigate()
+  return useMutation({
+    mutationFn: authApi.deleteAccount,
+    onSuccess: () => {
+      void navigate('/', { replace: true })
+      signOut()
+      broadcastLogout()
+      qc.clear()
+    },
+  })
+}
+
 /** Signs out and lands on the home page (never on /login). */
 export function useLogout() {
   const qc = useQueryClient()
