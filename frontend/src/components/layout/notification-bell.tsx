@@ -1,0 +1,84 @@
+import { Bell, CheckCheck, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { type AppNotification, type MatchNotificationData, useMarkRead, useNotifications, useUnreadCount } from '@/features/notifications/hooks'
+import { useLanguage } from '@/i18n'
+import { formatDateTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
+
+const isMatch = (n: AppNotification): n is AppNotification & { data: MatchNotificationData } => n.kind === 'match.new'
+
+export function NotificationBell() {
+  const { t } = useTranslation()
+  const { language } = useLanguage()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const { data: unread = 0 } = useUnreadCount()
+  const list = useNotifications(open)
+  const markRead = useMarkRead()
+  const items = list.data?.items ?? []
+
+  function openItem(n: AppNotification) {
+    if (!n.read) markRead.mutate([n.id])
+    if (isMatch(n)) navigate(`/matches/${n.data.match_id}`)
+  }
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
+        className="relative grid size-9 place-items-center rounded-full text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        aria-label={unread ? `${t('notifications.open')}: ${t('notifications.unread', { count: unread })}` : t('notifications.open')}
+      >
+        <Bell className={cn('size-5', unread > 0 && 'motion-safe:animate-[bell_1.2s_ease-in-out_1]')} aria-hidden />
+        {unread > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 animate-in place-items-center rounded-full bg-lost px-1 text-[10px] font-bold text-white zoom-in">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))] p-0">
+        <div className="flex items-center justify-between border-b px-3 py-2.5">
+          <span className="text-sm font-semibold">{t('notifications.title')}</span>
+          {unread > 0 && (
+            <button type="button" onClick={() => markRead.mutate([])} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              <CheckCheck className="size-3.5" aria-hidden /> {t('notifications.markAll')}
+            </button>
+          )}
+        </div>
+        <div className="max-h-96 overflow-y-auto p-1">
+          {list.isPending ? (
+            <div className="space-y-2 p-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : items.length === 0 ? (
+            <p className="px-3 py-8 text-center text-sm text-muted-foreground">{t('notifications.empty')}</p>
+          ) : (
+            items.map((n) => (
+              <DropdownMenuItem key={n.id} onClick={() => openItem(n)} className="items-start gap-3 px-2.5 py-2.5">
+                <span className={cn('mt-0.5 grid size-8 shrink-0 place-items-center rounded-full', n.read ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
+                  <Sparkles className="size-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn('line-clamp-2 text-sm', !n.read && 'font-medium')}>
+                    {isMatch(n)
+                      ? t(n.data.other_kind === 'found' ? 'notifications.matchLost' : 'notifications.matchFound', { listing: n.data.listing_title, other: n.data.other_title })
+                      : t('notifications.generic')}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {isMatch(n) && <>{t('matching.score', { score: n.data.score })} · </>}
+                    {formatDateTime(new Date(n.created_at), language)}
+                  </span>
+                </span>
+                {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-hidden />}
+              </DropdownMenuItem>
+            ))
+          )}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

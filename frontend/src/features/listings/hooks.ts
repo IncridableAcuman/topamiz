@@ -19,6 +19,9 @@ export function useListingSearch(f: ListingFilter, limit = 24) {
   })
 }
 
+export const useRegionStats = (f: ListingFilter, enabled = true) =>
+  useQuery({ queryKey: ['listings', 'stats', f], queryFn: () => listingsApi.regionStats(f), select: (d) => d.items, enabled, staleTime: 30_000 })
+
 export const useListing = (id: string | undefined) =>
   useQuery({ queryKey: listingKeys.detail(id ?? ''), queryFn: () => listingsApi.get(id!), enabled: !!id })
 

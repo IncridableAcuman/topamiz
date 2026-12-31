@@ -8,7 +8,9 @@ import {
   BrowsePage,
   EditListingPage,
   ListingDetailPage,
+  MatchDetailPage,
   MyListingsPage,
+  MyMatchesPage,
   PostListingPage,
   ForgotPasswordPage, LoginPage, ProfilePage, RegisterPage, ResetPasswordPage, SecurityPage, VerifyEmailPage } from './lazy-pages'
 
@@ -22,6 +24,7 @@ export const routes: RouteObject[] = [
       { path: 'post', element: <RequireAuth><PostListingPage /></RequireAuth> },
       { path: 'listings/:id', element: <ListingDetailPage /> },
       { path: 'listings/:id/edit', element: <RequireAuth><EditListingPage /></RequireAuth> },
+      { path: 'matches/:id', element: <RequireAuth><MatchDetailPage /></RequireAuth> },
 
       { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'register', element: <GuestOnly><RegisterPage /></GuestOnly> },
@@ -36,6 +39,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <ProfilePage /> },
           { path: 'listings', element: <MyListingsPage /> },
+          { path: 'matches', element: <MyMatchesPage /> },
           { path: 'security', element: <SecurityPage /> },
         ],
       },

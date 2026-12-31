@@ -14,4 +14,6 @@ export const BrowsePage = lazy(() => import('@/pages/listings/browse-page').then
 export const ListingDetailPage = lazy(() => import('@/pages/listings/listing-detail-page').then((m) => ({ default: m.ListingDetailPage })))
 export const PostListingPage = lazy(() => import('@/pages/listings/post-listing-page').then((m) => ({ default: m.PostListingPage })))
 export const EditListingPage = lazy(() => import('@/pages/listings/edit-listing-page').then((m) => ({ default: m.EditListingPage })))
+export const MyMatchesPage = lazy(() => import('@/pages/account/my-matches-page').then((m) => ({ default: m.MyMatchesPage })))
+export const MatchDetailPage = lazy(() => import('@/pages/matches/match-detail-page').then((m) => ({ default: m.MatchDetailPage })))
 export const MyListingsPage = lazy(() => import('@/pages/account/my-listings-page').then((m) => ({ default: m.MyListingsPage })))

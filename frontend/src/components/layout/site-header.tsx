@@ -13,6 +13,7 @@ import { Logo } from './logo'
 import { NAV_ITEMS } from './nav-items'
 import { LanguageSegmented, LanguageSwitcher } from '@/features/language/language-switcher'
 import { ThemeSegmented, ThemeToggle } from '@/features/theme/theme-toggle'
+import { NotificationBell } from './notification-bell'
 import { UserMenu } from './user-menu'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -52,7 +53,10 @@ export function SiteHeader() {
           {status === 'loading' ? (
             <Skeleton className="size-9 rounded-full" />
           ) : user ? (
-            <UserMenu user={user} />
+            <>
+              <NotificationBell />
+              <UserMenu user={user} />
+            </>
           ) : (
             <Link to="/login" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
               {t('common.login')}
@@ -60,8 +64,13 @@ export function SiteHeader() {
           )}
         </div>
 
+        {user && (
+          <div className="ml-auto md:hidden">
+            <NotificationBell />
+          </div>
+        )}
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'ml-auto md:hidden')} aria-label={t('nav.openMenu')}>
+          <SheetTrigger className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), !user && 'ml-auto', 'md:hidden')} aria-label={t('nav.openMenu')}>
             <Menu aria-hidden />
           </SheetTrigger>
           <SheetContent side="right" className="w-72">

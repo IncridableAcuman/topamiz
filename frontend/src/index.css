@@ -205,3 +205,19 @@
         scroll-behavior: auto !important;
     }
 }
+
+/* Score ring: the arc draws from empty to its value. */
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-from);
+  }
+}
+
+/* Notification bell: a short ring when there is something new. */
+@keyframes bell {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-4deg); }
+}

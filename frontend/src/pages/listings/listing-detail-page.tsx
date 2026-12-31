@@ -7,6 +7,7 @@ import { Gallery } from '@/components/listings/gallery'
 import { KindBadge } from '@/components/listings/kind-badge'
 import { ListingOwnerActions } from '@/components/listings/listing-actions'
 import { StatusBadge } from '@/components/listings/status-badge'
+import { ListingMatches, SimilarListings } from '@/components/matching/listing-matches'
 import { displayStatus } from '@/features/listings/status'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -182,6 +183,7 @@ function ListingView({ listing }: { listing: Listing }) {
           </ul>
         </aside>
       </div>
+      {listing.is_owner ? <ListingMatches listing={listing} /> : <SimilarListings listing={listing} />}
     </section>
   )
 }

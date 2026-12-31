@@ -47,4 +47,18 @@ export type ListingInput = {
   private_details: string
 }
 
-export type ListingFilter = { kind?: ListingKind; category?: string; region?: string; q?: string }
+export type ListingSort = 'newest' | 'oldest' | 'occurred' | 'relevance'
+
+export type ListingFilter = {
+  kind?: ListingKind
+  category?: string
+  region?: string
+  q?: string
+  date_from?: string
+  date_to?: string
+  color?: string
+  brand?: string
+  sort?: ListingSort
+}
+
+export type RegionCount = { region: { id: number; slug: string; name: string; names: Names }; lat: number; lng: number; count: number }

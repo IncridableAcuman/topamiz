@@ -9,6 +9,7 @@ import { ResendButton } from '@/pages/auth/verify-email-page'
 const TABS = [
   { to: '/account', label: 'account.tabProfile', end: true },
   { to: '/account/listings', label: 'listings.mine.tab', end: false },
+  { to: '/account/matches', label: 'matching.pageTitle', end: false },
   { to: '/account/security', label: 'account.tabSecurity', end: false },
 ] as const
 

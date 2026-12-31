@@ -4,7 +4,7 @@ import { api } from '@/lib/api'
 
 export type Names = { uz: string; ru: string; en: string }
 export type Category = { id: number; slug: string; icon: string; names: Names; sensitive: boolean }
-export type Region = { id: number; slug: string; names: Names }
+export type Region = { id: number; slug: string; names: Names; lat: number; lng: number }
 
 export const nameIn = (n: Names, lang: Language) => n[lang] || n.uz
 

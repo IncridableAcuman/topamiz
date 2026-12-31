@@ -1,16 +1,26 @@
-import { AlertCircle, Loader2, Plus, Search, SearchX, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertCircle, List, Loader2, Map as MapIcon, Plus, Search, SearchX, SlidersHorizontal, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/empty-state'
 import { ListingCard, ListingCardSkeleton } from '@/components/listings/listing-card'
+import { RegionMap } from '@/components/listings/region-map'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { nameIn, useCategories, useRegions } from '@/features/catalog/catalog'
 import { CategoryIcon } from '@/features/catalog/category-icon'
-import { useListingSearch } from '@/features/listings/hooks'
-import type { ListingKind } from '@/features/listings/types'
+import { useListingSearch, useRegionStats } from '@/features/listings/hooks'
+import type { ListingFilter, ListingKind, ListingSort } from '@/features/listings/types'
 import { useLanguage } from '@/i18n'
 import { cn } from '@/lib/utils'
+
+const COLORS = ['black', 'white', 'grey', 'silver', 'red', 'pink', 'orange', 'yellow', 'gold', 'beige', 'brown', 'green', 'blue', 'purple'] as const
+const SORTS = [
+  ['newest', 'search.sortNewest'],
+  ['oldest', 'search.sortOldest'],
+  ['occurred', 'search.sortOccurred'],
+  ['relevance', 'search.sortRelevance'],
+] as const satisfies readonly (readonly [ListingSort, string])[]
+const ADVANCED = ['date_from', 'date_to', 'color', 'brand', 'sort'] as const
 
 const selectCls =
   'h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40'
@@ -24,7 +34,16 @@ export function BrowsePage({ kind }: { kind: ListingKind }) {
   const category = params.get('category') ?? ''
   const region = params.get('region') ?? ''
   const q = params.get('q') ?? ''
+  const dateFrom = params.get('date_from') ?? ''
+  const dateTo = params.get('date_to') ?? ''
+  const color = params.get('color') ?? ''
+  const brand = params.get('brand') ?? ''
+  const sort = (params.get('sort') ?? '') as ListingSort | ''
+  const view = params.get('view') === 'map' ? 'map' : 'list'
   const [text, setText] = useState(q)
+  const [brandText, setBrandText] = useState(brand)
+  const advancedCount = ADVANCED.filter((k) => params.get(k)).length
+  const [showAdvanced, setShowAdvanced] = useState(advancedCount > 0)
   const { data: categories = [] } = useCategories()
   const { data: regions = [] } = useRegions()
 
@@ -35,18 +54,43 @@ export function BrowsePage({ kind }: { kind: ListingKind }) {
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
+  useEffect(() => {
+    if (brandText.trim() === brand) return
+    const id = setTimeout(() => setParam('brand', brandText.trim()), 350)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brandText])
 
+  // Debounced writers run after later renders: build from the latest
+  // params, not the ones captured when the timer started.
+  const latest = useRef(params)
+  useEffect(() => {
+    latest.current = params
+  }, [params])
   function setParam(key: string, value: string) {
-    const next = new URLSearchParams(params)
+    const next = new URLSearchParams(latest.current)
     if (value) next.set(key, value)
     else next.delete(key)
+    latest.current = next
     setParams(next, { replace: true })
   }
 
-  const filter = { kind, category: category || undefined, region: region || undefined, q: q || undefined }
+  const filter: ListingFilter = {
+    kind,
+    category: category || undefined,
+    region: region || undefined,
+    q: q || undefined,
+    date_from: dateFrom || undefined,
+    date_to: dateTo || undefined,
+    color: color || undefined,
+    brand: brand || undefined,
+    sort: sort || undefined,
+  }
   const { data, isPending, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage, isFetching } = useListingSearch(filter)
   const items = data?.pages.flatMap((p) => p.items) ?? []
-  const hasFilters = !!(category || region || q)
+  // The map shows every region, so it ignores the region filter itself.
+  const stats = useRegionStats({ ...filter, region: undefined, sort: undefined }, view === 'map')
+  const hasFilters = !!(category || region || q || advancedCount)
   const accent = kind === 'lost' ? 'text-lost' : 'text-found'
 
   return (
@@ -140,6 +184,77 @@ export function BrowsePage({ kind }: { kind: ListingKind }) {
             })}
           </div>
         )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={showAdvanced}
+            aria-controls="advanced-filters"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition hover:bg-primary/10"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            {showAdvanced ? t('search.hideAdvanced') : t('search.advanced')}
+            {advancedCount > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">{advancedCount}</span>}
+          </button>
+          <div role="group" aria-label={t('search.viewLabel')} className="inline-flex rounded-lg bg-muted p-0.5">
+            {(
+              [
+                ['list', List, 'search.viewList'],
+                ['map', MapIcon, 'search.viewMap'],
+              ] as const
+            ).map(([v, Icon, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setParam('view', v === 'map' ? 'map' : '')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-all',
+                  view === v ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Icon className="size-4" aria-hidden /> {t(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {showAdvanced && (
+          <div id="advanced-filters" className="mt-3 grid animate-in gap-2 fade-in slide-in-from-top-1 duration-200 sm:grid-cols-2 lg:grid-cols-5">
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">{t('search.dateFrom')}</span>
+              <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setParam('date_from', e.target.value)} className={selectCls} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">{t('search.dateTo')}</span>
+              <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setParam('date_to', e.target.value)} className={selectCls} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">{t('search.color')}</span>
+              <select value={color} onChange={(e) => setParam('color', e.target.value)} className={selectCls}>
+                <option value="">{t('search.anyColor')}</option>
+                {COLORS.map((c) => (
+                  <option key={c} value={c}>
+                    {t(`colors.${c}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">{t('search.brand')}</span>
+              <input value={brandText} maxLength={60} onChange={(e) => setBrandText(e.target.value)} placeholder={t('search.brandPlaceholder')} className={selectCls} />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs font-medium text-muted-foreground">{t('search.sort')}</span>
+              <select value={sort || (q ? 'relevance' : 'newest')} onChange={(e) => setParam('sort', e.target.value)} className={selectCls}>
+                {SORTS.map(([v, label]) => (
+                  <option key={v} value={v} disabled={v === 'relevance' && !q}>
+                    {t(label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="mt-6 flex min-h-6 items-center justify-between gap-3 text-sm text-muted-foreground">
@@ -153,7 +268,8 @@ export function BrowsePage({ kind }: { kind: ListingKind }) {
             type="button"
             onClick={() => {
               setText('')
-              setParams({}, { replace: true })
+              setBrandText('')
+              setParams(view === 'map' ? { view: 'map' } : {}, { replace: true })
             }}
             className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
           >
@@ -161,6 +277,19 @@ export function BrowsePage({ kind }: { kind: ListingKind }) {
           </button>
         )}
       </div>
+
+      {view === 'map' && (
+        <div className="mt-4">
+          <RegionMap
+            kind={kind}
+            regions={regions}
+            counts={stats.data ?? []}
+            loading={stats.isFetching}
+            selected={region}
+            onSelect={(slug) => setParam('region', slug)}
+          />
+        </div>
+      )}
 
       <div className="mt-4">
         {isPending ? (

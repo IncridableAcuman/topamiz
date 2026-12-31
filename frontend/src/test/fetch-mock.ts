@@ -22,8 +22,8 @@ export const CATEGORIES = [
   { id: 5, slug: 'wallets', icon: 'wallet', names: names('Hamyonlar', 'Кошельки', 'Wallets'), sensitive: false },
 ]
 export const REGIONS = [
-  { id: 1, slug: 'tashkent-city', names: names('Toshkent shahri', 'город Ташкент', 'Tashkent City') },
-  { id: 8, slug: 'khorezm', names: names('Xorazm viloyati', 'Хорезмская область', 'Khorezm Region') },
+  { id: 1, slug: 'tashkent-city', names: names('Toshkent shahri', 'город Ташкент', 'Tashkent City'), lat: 41.3111, lng: 69.2797 },
+  { id: 8, slug: 'khorezm', names: names('Xorazm viloyati', 'Хорезмская область', 'Khorezm Region'), lat: 41.5506, lng: 60.6317 },
 ]
 
 export function makeListing(over: Record<string, unknown> = {}) {
@@ -35,6 +35,26 @@ export function makeListing(over: Record<string, unknown> = {}) {
     occurred_on: '2026-12-20', color: 'qora', brand: 'Samsung', images: [], images_hidden: false,
     owner: { id: 'u2', display_name: 'Vali A.', avatar_url: null, email_verified: true, phone_verified: false, member_since: '2026-01-10T00:00:00Z' },
     created_at: '2026-12-21T09:00:00Z', updated_at: '2026-12-21T09:00:00Z', expires_at: '2027-02-19T09:00:00Z', is_owner: false,
+    ...over,
+  }
+}
+
+export function makeMatch(over: Record<string, unknown> = {}) {
+  return {
+    id: 'm1', score: 82, status: 'suggested', confirmed: false, side: 'lost', feedback: null, algorithm: 'v1', outdated: false,
+    factors: [
+      { key: 'category', weight: 15, points: 15, verdict: 'match', lost: 'phones', found: 'phones' },
+      { key: 'title', weight: 20, points: 14, verdict: 'partial', shared: ['samsung', 'qora'] },
+      { key: 'description', weight: 10, points: 3, verdict: 'unknown' },
+      { key: 'color', weight: 12, points: 12, verdict: 'match', lost: 'qora', found: 'чёрный' },
+      { key: 'brand', weight: 13, points: 13, verdict: 'match', lost: 'Samsung', found: 'Samsung' },
+      { key: 'model', weight: 10, points: 10, verdict: 'match', shared: ['s23'] },
+      { key: 'location', weight: 12, points: 8.4, verdict: 'partial', lost: 'tashkent-city', found: 'khorezm', km: 95 },
+      { key: 'date', weight: 8, points: 8, verdict: 'match', days: 1 },
+    ],
+    listing: makeListing({ id: 'l1', is_owner: true }),
+    other: makeListing({ id: 'f1', kind: 'found', title: 'Samsung S23 topildi', is_owner: false }),
+    created_at: '2026-12-22T09:00:00Z', updated_at: '2026-12-22T09:00:00Z',
     ...over,
   }
 }
@@ -63,9 +83,17 @@ export function mockApi(routes: Record<string, Handler> = {}) {
     const key = `${init.method ?? 'GET'} ${url.pathname}`
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body
     calls.push({ key, init, body })
-    const h = all[key]
+    const h = all[key] ?? fallback(key)
     if (!h) throw new Error(`Unmocked request: ${key}`)
     return h({ url, init, body })
   })
   return { spy, calls, count: (key: string) => calls.filter((c) => c.key === key).length }
+}
+
+// Secondary panels most tests don't care about: empty unless overridden.
+function fallback(key: string): Handler | undefined {
+  if (/^GET \/api\/v1\/listings\/[^/]+\/(similar|matches)$/.test(key)) return () => json(200, { items: [] })
+  if (key === 'GET /api/v1/me/notifications/unread-count') return () => json(200, { unread: 0 })
+  if (key === 'GET /api/v1/listings/stats/regions') return () => json(200, { items: [] })
+  return undefined
 }
