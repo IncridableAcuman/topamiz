@@ -1,32 +1,62 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { atLeast } from '@/lib/timing'
 import { authApi, usersApi } from './api'
 import { broadcastLogout } from './session'
 import { useAuthStore } from './store'
+import { useAuthTransition } from './transition'
 
 export const sessionsKey = ['auth', 'sessions'] as const
 
 export function useLogin() {
   const setSession = useAuthStore((s) => s.setSession)
-  return useMutation({ mutationFn: authApi.login, onSuccess: setSession })
+  const finish = useAuthTransition((s) => s.finish)
+  return useMutation({
+    mutationFn: (b: Parameters<typeof authApi.login>[0]) => atLeast(authApi.login(b), 550),
+    onSuccess: (r) => {
+      // Overlay first, so the redirect happens underneath the welcome card.
+      finish('login', r.user)
+      setSession(r)
+    },
+  })
 }
 
-export const useRegister = () => useMutation({ mutationFn: authApi.register })
+/** New accounts are signed in at once; an already registered email gets a message instead. */
+export function useRegister() {
+  const setSession = useAuthStore((s) => s.setSession)
+  const finish = useAuthTransition((s) => s.finish)
+  return useMutation({
+    mutationFn: (b: Parameters<typeof authApi.register>[0]) => atLeast(authApi.register(b), 650),
+    onSuccess: (r) => {
+      if ('access_token' in r) {
+        finish('register', r.user)
+        setSession(r)
+      }
+    },
+  })
+}
 export const useVerifyEmail = () => useMutation({ mutationFn: authApi.verifyEmail })
 export const useResendVerification = () => useMutation({ mutationFn: authApi.resendVerification })
 export const useForgotPassword = () => useMutation({ mutationFn: authApi.forgotPassword })
 export const useResetPassword = () =>
   useMutation({ mutationFn: ({ token, password }: { token: string; password: string }) => authApi.resetPassword(token, password) })
 
+/** Signs out and lands on the home page (never on /login). */
 export function useLogout() {
   const qc = useQueryClient()
-  const clear = useAuthStore((s) => s.clear)
+  const signOut = useAuthStore((s) => s.signOut)
+  const { begin, finish } = useAuthTransition()
+  const navigate = useNavigate()
   return useMutation({
-    mutationFn: authApi.logout,
+    mutationFn: () => atLeast(authApi.logout(), 700),
+    onMutate: () => begin('logout'),
     // Sign out locally even if the request fails (e.g. offline).
     onSettled: () => {
-      clear()
+      void navigate('/', { replace: true })
+      signOut()
       broadcastLogout()
       qc.clear()
+      finish('logout')
     },
   })
 }

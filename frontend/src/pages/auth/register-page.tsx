@@ -18,6 +18,8 @@ import { applyServerErrors } from '@/lib/form-errors'
 export function RegisterPage() {
   const reg = useRegister()
   const [formError, setFormError] = useState<string | null>(null)
+  // Bumped on every failure so the alert shakes again.
+  const [attempt, setAttempt] = useState(0)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const { register, handleSubmit, setError, control, formState: { errors } } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -28,10 +30,12 @@ export function RegisterPage() {
   const onSubmit = handleSubmit(async ({ full_name, email, password }) => {
     setFormError(null)
     try {
-      await reg.mutateAsync({ full_name: full_name.trim(), email: email.trim(), password })
-      setSentTo(email.trim())
+      const res = await reg.mutateAsync({ full_name: full_name.trim(), email: email.trim(), password })
+      // New account: signed in, GuestOnly moves on under the welcome overlay.
+      if (!('access_token' in res)) setSentTo(email.trim())
     } catch (err) {
       setFormError(applyServerErrors(err, setError, ['full_name', 'email', 'password']))
+      setAttempt((n) => n + 1)
     }
   })
 
@@ -39,9 +43,9 @@ export function RegisterPage() {
     return (
       <StatusCard icon={<MailCheck className="size-6" aria-hidden />} tone="success" title="Emailingizni tekshiring">
         <p>
-          <span className="font-medium text-foreground">{sentTo}</span> manziliga tasdiqlash havolasi yubordik. Havola 24 soat amal qiladi.
+          <span className="font-medium text-foreground">{sentTo}</span> manziliga keyingi qadamlar bo‘yicha xat yubordik.
         </p>
-        <p className="mt-3 text-sm">Xat kelmadimi? “Spam” papkasini tekshiring.</p>
+        <p className="mt-3 text-sm">Bu email bilan hisob ochilgan bo‘lsa, kiring yoki parolni tiklang. Xat kelmadimi? “Spam” papkasini tekshiring.</p>
         <Link to="/login" className={buttonVariants({ size: 'lg', className: 'mt-8 h-11 px-6' })}>
           Kirish sahifasiga o‘tish
         </Link>
@@ -64,7 +68,7 @@ export function RegisterPage() {
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError && (
-          <Alert variant="destructive">
+          <Alert key={attempt} variant="destructive" className="animate-shake">
             <AlertCircle aria-hidden />
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
@@ -92,7 +96,7 @@ export function RegisterPage() {
           </label>
           {errors.terms && <p className="mt-1.5 text-[13px] text-destructive" role="alert">{errors.terms.message}</p>}
         </div>
-        <SubmitButton pending={reg.isPending}>Hisob yaratish</SubmitButton>
+        <SubmitButton pending={reg.isPending} pendingText="Hisob yaratilmoqda…">Hisob yaratish</SubmitButton>
       </form>
     </AuthLayout>
   )

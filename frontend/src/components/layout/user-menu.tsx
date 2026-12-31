@@ -28,7 +28,7 @@ export function UserMenu({ user }: { user: Me }) {
           <ShieldCheck aria-hidden /> Xavfsizlik
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/') })}>
+        <DropdownMenuItem variant="destructive" onClick={() => logout.mutate()}>
           <LogOut aria-hidden /> Chiqish
         </DropdownMenuItem>
       </DropdownMenuContent>

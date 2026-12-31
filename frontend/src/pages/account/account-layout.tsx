@@ -1,5 +1,5 @@
 import { MailWarning } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuthStore } from '@/features/auth/store'
 import { UserAvatar } from '@/features/auth/user-avatar'
 import { cn } from '@/lib/utils'
@@ -12,6 +12,7 @@ const TABS = [
 
 export function AccountLayout() {
   const user = useAuthStore((s) => s.user)!
+  const { pathname } = useLocation()
   return (
     <section className="mx-auto max-w-3xl px-4 py-8 sm:px-6 md:py-12">
       <header className="flex items-center gap-4">
@@ -50,7 +51,9 @@ export function AccountLayout() {
         ))}
       </nav>
       <div className="pt-8">
-        <Outlet />
+        <div key={pathname} className="animate-in fade-in-0 slide-in-from-bottom-1 duration-300 ease-out">
+          <Outlet />
+        </div>
       </div>
     </section>
   )

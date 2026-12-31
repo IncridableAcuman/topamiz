@@ -10,7 +10,7 @@ const newPassword = 'yangiParol99'
 // Phones are unique per account, so every run uses a fresh number.
 const phoneDigits = String(Math.floor(Math.random() * 1e7)).padStart(7, '0')
 
-test('register → verify email → login → profile → logout', async ({ page, request }) => {
+test('register (auto sign-in) → verify email → profile → password → logout', async ({ page, request }) => {
   await page.goto('/register')
   await page.getByLabel('Ism va familiya').fill('Test Foydalanuvchi')
   await page.getByLabel('Email').fill(email)
@@ -18,19 +18,22 @@ test('register → verify email → login → profile → logout', async ({ page
   await page.getByLabel('Parolni takrorlang').fill(password)
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Hisob yaratish' }).click()
-  await expect(page.getByRole('heading', { name: 'Emailingizni tekshiring' })).toBeVisible()
+
+  // Registration signs in at once: welcome overlay, then the profile (never /login).
+  await expect(page.getByText('Hisobingiz yaratildi!')).toBeVisible()
+  await expect(page).toHaveURL(/\/account$/)
+  await expect(page.getByRole('heading', { name: 'Test Foydalanuvchi' })).toBeVisible()
+  await expect(page.getByText(/Emailingiz tasdiqlanmagan/)).toBeVisible()
+  await page.goto('/login')
+  await expect(page).toHaveURL(/\/account$/)
 
   const token = await tokenFromMail(request, email, /tasdiqlang/)
   await page.goto(`/verify-email?token=${token}`)
   await expect(page.getByRole('heading', { name: 'Email tasdiqlandi' })).toBeVisible()
   await expect(page).not.toHaveURL(/token=/)
-
-  await page.getByRole('link', { name: 'Kirish' }).last().click()
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Parol', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Kirish' }).click()
+  await page.getByRole('link', { name: 'Profilga o‘tish' }).click()
   await expect(page).toHaveURL(/\/account$/)
-  await expect(page.getByRole('heading', { name: 'Test Foydalanuvchi' })).toBeVisible()
+  await expect(page.getByText(/Emailingiz tasdiqlanmagan/)).toHaveCount(0)
 
   await page.getByLabel(/Telefon raqami/).fill(`+998 90 ${phoneDigits}`)
   await page.getByRole('button', { name: 'Saqlash' }).click()
@@ -50,6 +53,9 @@ test('register → verify email → login → profile → logout', async ({ page
 
   await page.getByRole('button', { name: 'Hisob menyusi' }).click()
   await page.getByRole('menuitem', { name: /Chiqish/ }).click()
+  // Farewell overlay, then the home page — not the login page.
+  await expect(page.getByText('Tizimdan chiqdingiz')).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('link', { name: 'Kirish' }).first()).toBeVisible()
   await page.goto('/account')
   await expect(page).toHaveURL(/\/login\?next=%2Faccount/)

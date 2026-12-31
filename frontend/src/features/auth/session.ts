@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { ApiError, configureAuth } from '@/lib/api'
 import { authApi } from './api'
 import { useAuthStore } from './store'
+import { useAuthTransition } from './transition'
 
 let inflight: Promise<string | null> | null = null
 
@@ -63,7 +64,7 @@ export function initAuth() {
     },
   })
   channel?.addEventListener('message', (e) => {
-    if (e.data === 'logout') useAuthStore.getState().clear()
+    if (e.data === 'logout') useAuthStore.getState().signOut()
   })
   void refreshSession()
 }
@@ -73,5 +74,6 @@ export function resetAuthForTests() {
   installed = false
   inflight = null
   configureAuth(null)
-  useAuthStore.setState({ status: 'loading', accessToken: null, user: null })
+  useAuthStore.setState({ status: 'loading', accessToken: null, user: null, signedOutAt: null })
+  useAuthTransition.setState({ kind: null, phase: 'working', name: null, email: null })
 }

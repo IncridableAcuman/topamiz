@@ -1,8 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { useAuthTransition } from '@/features/auth/transition'
 import { apiError, authResponse, json, ME, mockApi } from '@/test/fetch-mock'
 import { renderApp } from '@/test/render'
+
+/** Records every overlay state ("login:done:Ali", ...) for the duration of a test. */
+function recordTransitions() {
+  const seen: string[] = []
+  const unsub = useAuthTransition.subscribe((s) => {
+    if (s.kind) seen.push(`${s.kind}:${s.phase}${s.name ? `:${s.name}` : ''}`)
+  })
+  return { seen, unsub }
+}
 
 describe('LoginPage', () => {
   it('validates fields on the client', async () => {
@@ -33,9 +43,21 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Parol'), 'parol2026x')
     m.spy.mockClear()
     mockApi({ 'POST /api/v1/auth/login': () => json(200, authResponse()), 'GET /api/v1/auth/sessions': () => json(200, { items: [] }) })
+    const t = recordTransitions()
     await user.click(screen.getByRole('button', { name: 'Kirish' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/account/security'))
     expect(await screen.findByRole('heading', { name: 'Ali Valiyev' })).toBeInTheDocument()
+    expect(t.seen).toContain('login:done:Ali') // "Xush kelibsiz, Ali!"
+    await waitFor(() => expect(screen.queryByTestId('auth-transition')).not.toBeInTheDocument())
+    t.unsub()
+  })
+
+  it('keeps a signed-in user away from /login and /register', async () => {
+    mockApi({ 'POST /api/v1/auth/refresh': () => json(200, authResponse()) })
+    const { router } = renderApp('/login')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
+    await router.navigate('/register')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
   })
 
   it('ignores an external ?next= (open redirect)', async () => {
@@ -75,7 +97,25 @@ describe('RegisterPage', () => {
     expect(within(screen.getByRole('list', { name: 'Parol talablari' })).getByText(/Kamida bitta raqam/)).toHaveTextContent('bajarilmagan')
   })
 
-  it('submits and asks the user to check their inbox', async () => {
+  it('signs a new account in and goes to the profile, not to /login', async () => {
+    const m = mockApi({ 'POST /api/v1/auth/register': () => json(201, authResponse('new', { ...ME, email_verified: false })) })
+    const user = userEvent.setup()
+    const { router } = renderApp('/register')
+    await user.type(await screen.findByLabelText('Ism va familiya'), 'Ali Valiyev')
+    await user.type(screen.getByLabelText('Email'), 'ali@topamiz.uz')
+    await user.type(screen.getByLabelText('Parol'), 'parol2026x')
+    await user.type(screen.getByLabelText('Parolni takrorlang'), 'parol2026x')
+    await user.click(screen.getByRole('checkbox'))
+    const t = recordTransitions()
+    await user.click(screen.getByRole('button', { name: 'Hisob yaratish' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
+    expect(await screen.findByText(/Emailingiz tasdiqlanmagan/)).toBeInTheDocument()
+    expect(t.seen).toContain('register:done:Ali')
+    expect(m.count('POST /api/v1/auth/login')).toBe(0)
+    t.unsub()
+  })
+
+  it('asks to check the inbox when the email is already registered', async () => {
     const m = mockApi({ 'POST /api/v1/auth/register': () => json(202, { message: 'ok' }) })
     const user = userEvent.setup()
     renderApp('/register')
@@ -149,11 +189,16 @@ describe('header', () => {
       'POST /api/v1/auth/logout': () => json(204),
     })
     const user = userEvent.setup()
-    renderApp('/account')
+    const { router } = renderApp('/account')
+    const t = recordTransitions()
     expect(await screen.findByText(/Emailingiz tasdiqlanmagan/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Hisob menyusi' }))
     await user.click(await screen.findByRole('menuitem', { name: /Chiqish/ }))
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Kirish' }).length).toBeGreaterThan(0))
     expect(m.count('POST /api/v1/auth/logout')).toBe(1)
+    // Lands on the home page with a farewell, never on /login.
+    expect(router.state.location.pathname).toBe('/')
+    expect(t.seen).toEqual(expect.arrayContaining(['logout:working', 'logout:done']))
+    t.unsub()
   })
 })

@@ -18,6 +18,8 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const login = useLogin()
   const [formError, setFormError] = useState<string | null>(null)
+  // Bumped on every failure so the alert shakes again.
+  const [attempt, setAttempt] = useState(0)
   const { register, handleSubmit, setError, formState: { errors } } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) })
 
   // GuestOnly redirects to ?next= once the session is set.
@@ -27,6 +29,7 @@ export function LoginPage() {
       await login.mutateAsync(values)
     } catch (err) {
       setFormError(applyServerErrors(err, setError, ['email', 'password']))
+      setAttempt((n) => n + 1)
     }
   })
 
@@ -45,7 +48,7 @@ export function LoginPage() {
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError && (
-          <Alert variant="destructive">
+          <Alert key={attempt} variant="destructive" className="animate-shake">
             <AlertCircle aria-hidden />
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
@@ -65,7 +68,9 @@ export function LoginPage() {
         >
           <PasswordInput id="password" autoComplete="current-password" className="h-11" aria-invalid={!!errors.password} aria-describedby={describedBy('password', errors.password?.message)} {...register('password')} />
         </Field>
-        <SubmitButton pending={login.isPending}>Kirish</SubmitButton>
+        <SubmitButton pending={login.isPending} pendingText="Tekshirilmoqda…">
+          Kirish
+        </SubmitButton>
       </form>
     </AuthLayout>
   )

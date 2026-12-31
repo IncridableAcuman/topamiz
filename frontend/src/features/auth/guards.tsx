@@ -1,21 +1,21 @@
-import { Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
+import { PageLoader } from '@/components/brand-loader'
 import { safeNext } from './safe-next'
-import { useAuthStore } from './store'
-
-function FullPageSpinner() {
-  return (
-    <div className="grid min-h-[50vh] place-items-center" role="status" aria-label="Yuklanmoqda">
-      <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden />
-    </div>
-  )
-}
+import { isRecentSignOut, useAuthStore } from './store'
+import { useAuthTransition } from './transition'
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const status = useAuthStore((s) => s.status)
+  const leaving = useAuthTransition((s) => s.kind === 'logout')
+  const signedOutAt = useAuthStore((s) => s.signedOutAt)
   const location = useLocation()
-  if (status === 'loading') return <FullPageSpinner />
+  if (status === 'loading') return <PageLoader label="Sessiya tekshirilmoqda" />
+  // A deliberate sign-out heads home; never bounce through /login. (React may
+  // keep this page mounted for a moment while the router moves to "/".)
+  if (status === 'anonymous' && (leaving || isRecentSignOut(signedOutAt))) {
+    return <Navigate to="/" replace />
+  }
   if (status === 'anonymous') {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`/login?next=${next}`} replace />
@@ -26,7 +26,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function GuestOnly({ children }: { children: ReactNode }) {
   const status = useAuthStore((s) => s.status)
   const [params] = useSearchParams()
-  if (status === 'loading') return <FullPageSpinner />
+  if (status === 'loading') return <PageLoader label="Sessiya tekshirilmoqda" />
   if (status === 'authenticated') return <Navigate to={safeNext(params.get('next'))} replace />
   return children
 }

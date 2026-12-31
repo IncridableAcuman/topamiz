@@ -4,7 +4,7 @@ import type { AuthResponse, Me, MessageResponse, Session } from './types'
 const A = '/api/v1/auth'
 
 export const authApi = {
-  register: (b: { email: string; password: string; full_name: string }) => api.post<MessageResponse>(`${A}/register`, b, { skipAuth: true }),
+  register: (b: { email: string; password: string; full_name: string }) => api.post<AuthResponse | MessageResponse>(`${A}/register`, b, { skipAuth: true }),
   login: (b: { email: string; password: string }) => api.post<AuthResponse>(`${A}/login`, b, { skipAuth: true }),
   refresh: () => api.post<AuthResponse>(`${A}/refresh`, undefined, { skipAuth: true }),
   logout: () => api.post<void>(`${A}/logout`, undefined, { skipAuth: true }),
