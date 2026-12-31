@@ -31,7 +31,7 @@ to'lov majburiy emas (D3).
 ## Phase 3 dan qolganlar
 
 - Tumanlar va aniq nuqta (lat/lng) — hozir masofa viloyat markazlari bo'yicha. Joyni xaritada
-  belgilash uchun xarita provayderi qarori kerak (DECISIONS: "Xarita").
+  belgilash: Leaflet + OSM tasdiqlandi (DECISIONS D8), Phase 5 bilan birga yoki alohida.
 - ~~`confirmed` moslik holati~~ — Phase 4 da: ariza tasdiqlanganda o'rnatiladi.
 - Bildirishnomalar real vaqtda (WebSocket) — Phase 6; hozir 60 soniyada polling.
 - Og'irliklarni `match_reports` asosida sozlash uchun admin hisobot — Phase 7.

@@ -5,17 +5,21 @@
 | D1 | 2026-12-31 | Geografiya | **Faqat O'zbekiston.** | Valyuta UZS, summalar tiyinda (integer). Telefon +998. 14 ta viloyat. Interfeys o'zbekcha, keyin ruscha. |
 | D2 | 2026-12-31 | Mukofot | **Ikki tomon kelishadi.** Egasi taklif qiladi, topgan inson qabul qiladi yoki qarshi taklif beradi. | Phase 5: reward negotiation (offer → counter → accept) holat mashinasi. |
 | D3 | 2026-12-31 | To'lov | **Ixtiyoriy.** Mukofot bo'lsa platforma orqali to'lanadi; mukofotsiz bepul qaytarish ham mumkin. | MVP to'lovsiz ishlaydi. Phase 5 da `PaymentProvider` adapteri. Chat/topshirish to'lovga majburan bog'lanmaydi (bepul holatda). |
+| D4 | 2026-12-31 | To'lov provayderi | **Payme birinchi, faqat sandbox.** Click va Uzum keyin adapter sifatida. | `PaymentProvider` abstraksiyasi + Payme Merchant API (JSON-RPC, Basic auth) sandbox adapteri. Haqiqiy pul faqat Payme bilan shartnoma, merchant imkoniyatlari va yuridik tasdiqdan keyin konfiguratsiya orqali yoqiladi. To'lov muvaffaqiyati faqat provayder callback'idan, idempotent. |
+| D5 | 2026-12-31 | Komissiya | **10%, mukofotdan ushlanadi.** Admin boshqaradi. | Egasi kelishilgan summani to'laydi, topuvchi 90% oladi (100 000 → 10 000 komissiya, 90 000 topuvchiga). Butun tiyin, yaxlitlash qoidasi kodda aniq va testlangan. Kelishuv paytida topuvchiga aniq ko'rsatiladi. Bepul qaytarishda komissiya 0. Stavka o'zgarishi audit qilinadi; kelishuvga o'sha paytdagi stavka yoziladi. |
+| D6 | 2026-12-31 | Payout | **Hozircha yoqilmaydi.** | Phase 5: to'lov, komissiya, refund, nizo bilan bog'lash, tranzaksiya tarixi. Topuvchi ulushi `pending_payout` holatida turadi — pul harakati simulyatsiya qilinmaydi, soxta escrow yo'q. Payout provayder imkoniyati va yurist tasdig'idan keyin. |
+| D7 | 2026-12-31 | Platformadan tashqari to'lov | **Topuvchi mukofot uchun karta raqamini platformadan tashqarida yubormaydi.** | Matn maydonlarida (ariza, keyin chat) karta raqami / telefon naqshlari aniqlanadi va bloklanadi yoki yashiriladi; foydalanuvchiga platforma qoidasi tushuntiriladi. To'lovsiz aloqa faqat platforma ichidagi xavfsiz chat orqali (Phase 6). |
+| D8 | 2026-12-31 | Xarita | **Leaflet + OpenStreetMap.** | Tile URL konfiguratsiyada (keyin o'z tile serveri yoki pullik provayderga o'tish oson), OSM atributsiyasi majburiy. Aniq nuqta ixtiyoriy va ommaviy ko'rinishda yaxlitlanadi (xavfsizlik). |
 
 ## Kutilayotgan qarorlar
 
 | Mavzu | Nima kerak | Bosqich |
 |-------|-----------|---------|
-| To'lov provayderi | Marketplace / split-payment yoki qonuniy escrow qo'llab-quvvatlaydigan provayder (masalan, Click, Payme, Uzum — rasmiy hujjat va shartlar tekshiriladi). | Phase 5 |
-| Komissiya stavkasi | Boshlang'ich foiz va minimal summa. Admin sozlaydi, lekin default kerak. | Phase 5 |
+| Payout / qonuniy model | Topuvchiga pul o'tkazish: Payme'da payout/split imkoniyati bormi, platforma pulni ushlab turishi yuridik jihatdan mumkinmi (D6). Shartnoma va yurist xulosasi kerak. | Haqiqiy pul yoqilishidan oldin |
+| Minimal komissiya | 10% (D5) dan tashqari minimal summa kerakmi (kichik mukofotlarda provayder xarajati). | Phase 5 |
 | Shaxsiy ma'lumotlar | O'zbekiston "Shaxsga doir ma'lumotlar to'g'risida"gi qonuniga muvofiqlik, ma'lumotlarni lokal saqlash talabi (hosting joyi). | Phase 8 dan oldin |
 | SMS provayderi | Telefonni tasdiqlash va SMS xabarnomalar (Eskiz, Play Mobile...). Telefon hozir ixtiyoriy va tasdiqlanmagan. | Phase 1 → kutilmoqda |
 | Production email | SMTP provayderi va `topamiz.uz` domeni uchun SPF/DKIM. Kod SMTP orqali ishlaydi; dev'da Mailpit. | Phase 8 dan oldin |
-| Xarita | Hozir xarita o'zimizning SVG (viloyat markazlari, uchinchi tomon so'rovi yo'q). Variantlar: (a) shunday qoldirish; (b) OpenStreetMap tile'lari + Leaflet — bepul, lekin foydalanuvchi IP'si tile serveriga boradi, katta trafikda o'z tile serveri kerak; (c) Yandex/Google Maps — kalit, narx va shartlar. Aniq joyni belgilash (b) yoki (c) ni talab qiladi. | Phase 3 → kutilmoqda |
 
 ## Texnik qarorlar (PO tasdig'i shart emas)
 
