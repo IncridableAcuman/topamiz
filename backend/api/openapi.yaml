@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -260,6 +260,33 @@ paths:
       responses:
         "204": { description: Changed }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/delete-account:
+    post:
+      tags: [auth]
+      summary: Delete (anonymize) my account
+      description: |
+        Re-checks the password. The user row is anonymized, not deleted: name, email, phone, avatar and listings
+        (with private details) are erased; claims, chats, payments, disputes and audit of the other party stay.
+        All sessions end and the refresh cookie is cleared; the email can register again as a new account.
+        Refused with 409 `account_busy` while the user has an undecided claim, an open dispute, an unfinished
+        handover, or money in flight (pending / refund_requested payment, pending_payout / on_hold payout).
+        Audited (`auth.account_deleted`, user ID only).
+      operationId: deleteAccount
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        "204": { description: Deleted; signed out }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /api/v1/auth/sessions:
     get:
@@ -1669,10 +1696,110 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/listings/{id}/appeal:
+    get:
+      tags: [moderation]
+      summary: My appeal against the latest removal of my listing
+      operationId: myAppeal
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: The appeal, content: { application/json: { schema: { $ref: "#/components/schemas/Appeal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: No appeal yet (`appeal_not_found`), or not my listing, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    post:
+      tags: [moderation]
+      summary: Appeal a removal (owner, once per removal)
+      description: Only for a listing a moderator removed. A moderator other than the one who removed it decides. Audited.
+      operationId: submitAppeal
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 20, maxLength: 2000 }
+                evidence: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: Submitted, content: { application/json: { schema: { $ref: "#/components/schemas/Appeal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`appeal_exists` (already appealed this removal) or the listing is not removed", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/policy/prohibited:
+    get:
+      tags: [moderation]
+      summary: Prohibited listing categories (codes; texts are in the web app)
+      description: Listings whose text names one of these are flagged for moderators (never hidden automatically).
+      operationId: prohibitedPolicy
+      responses:
+        "200":
+          description: Codes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { type: object, properties: { code: { type: string, enum: [weapons, drugs, sale, stolen, personal_data, adult, hate, counterfeit] } } }
+  /api/v1/admin/appeals:
+    get:
+      tags: [moderation]
+      summary: Removal appeals (moderator, admin)
+      operationId: adminAppeals
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, accepted, rejected], default: open } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Page of appeals with the listing (moderation view, no private details)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/StaffAppeal" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/appeals/{id}/resolve:
+    post:
+      tags: [moderation]
+      summary: Accept (restores the listing) or reject an appeal
+      description: The moderator who removed the listing, or a party to it, gets 403 (`own_case`). The owner is notified (`listing.appeal_resolved`). Audited.
+      operationId: adminResolveAppeal
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [accepted, rejected] }
+                note: { type: string, maxLength: 1000, description: Required (≥ 10 characters) when rejecting }
+      responses:
+        "200": { description: Resolved, content: { application/json: { schema: { $ref: "#/components/schemas/StaffAppeal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`appeal_closed`", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /api/v1/admin/listings/reported:
     get:
       tags: [moderation]
-      summary: Listings with reports, most reported first (moderator, admin)
+      summary: Listings with reports, highest priority first (moderator, admin)
+      description: Priority weighs report count, reason severity and automatic flags. Reports never hide a listing by themselves.
       operationId: adminReportedListings
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1693,6 +1820,8 @@ paths:
                       properties:
                         listing: { $ref: "#/components/schemas/Listing" }
                         reports: { type: integer }
+                        priority: { type: integer, description: Higher first }
+                        auto_flagged: { type: boolean, description: "Includes an automatic (system) flag, e.g. a prohibited item" }
                         reasons: { type: array, items: { $ref: "#/components/schemas/ReportReason" } }
                         first_at: { type: string, format: date-time }
                         last_at: { type: string, format: date-time }
@@ -1941,6 +2070,45 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/system:
+    get:
+      tags: [dashboard]
+      summary: Operator status of this API instance (admin only)
+      description: Runtime, database pool and matching backlog. No personal data.
+      operationId: adminSystem
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  uptime_seconds: { type: integer, format: int64 }
+                  goroutines: { type: integer }
+                  heap_mib: { type: number }
+                  sys_mib: { type: number }
+                  gc_cycles: { type: integer }
+                  db:
+                    type: object
+                    properties:
+                      max_conns: { type: integer }
+                      total_conns: { type: integer }
+                      acquired_conns: { type: integer }
+                      idle_conns: { type: integer }
+                      wait_count: { type: integer, format: int64, description: Acquisitions that waited for a free connection }
+                      wait_ms_total: { type: number }
+                      ping_ms: { type: number }
+                  matching:
+                    type: object
+                    properties:
+                      pending: { type: integer }
+                      retrying: { type: integer }
+                      oldest_seconds: { type: integer, format: int64 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1960,11 +2128,26 @@ components:
     Role: { type: string, enum: [user, moderator, admin] }
     ReportReason: { type: string, enum: [spam, fake, scam, prohibited, offensive, contact_info, duplicate, other] }
     ReportStatus: { type: string, enum: [open, actioned, dismissed], default: open }
+    Appeal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        listing_id: { type: string, format: uuid }
+        reason: { type: string }
+        evidence: { type: string }
+        status: { type: string, enum: [open, accepted, rejected] }
+        resolution: { type: [string, "null"], description: Moderator's note to the owner }
+        created_at: { type: string, format: date-time }
+        reviewed_at: { type: [string, "null"], format: date-time }
+    StaffAppeal:
+      allOf:
+        - { $ref: "#/components/schemas/Appeal" }
+        - { type: object, properties: { listing: { $ref: "#/components/schemas/Listing" } } }
     ListingReport:
       type: object
       properties:
         id: { type: string, format: uuid }
-        reporter_id: { type: string, format: uuid }
+        reporter_id: { type: [string, "null"], format: uuid, description: "null for an automatic (system) flag" }
         reason: { $ref: "#/components/schemas/ReportReason" }
         note: { type: [string, "null"] }
         status: { $ref: "#/components/schemas/ReportStatus" }
@@ -1984,10 +2167,10 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        reason: { type: string, enum: [spam, abuse, scam, off_platform, other] }
+        reason: { type: string, enum: [spam, abuse, scam, off_platform, other, contact_detected] }
         note: { type: [string, "null"] }
         status: { $ref: "#/components/schemas/ReportStatus" }
-        reporter_id: { type: string, format: uuid }
+        reporter_id: { type: [string, "null"], format: uuid, description: "null for `contact_detected` (automatic)" }
         conversation_id: { type: string, format: uuid }
         message: { $ref: "#/components/schemas/StaffMessage" }
         created_at: { type: string, format: date-time }
@@ -2007,7 +2190,7 @@ components:
       type: object
       properties:
         users: { type: object, properties: { total: { type: integer }, new_7d: { type: integer }, suspended: { type: integer }, blocked: { type: integer }, staff: { type: integer } } }
-        listings: { type: object, properties: { active_lost: { type: integer }, active_found: { type: integer }, returned: { type: integer }, removed: { type: integer }, new_7d: { type: integer }, reported: { type: integer } } }
+        listings: { type: object, properties: { active_lost: { type: integer }, active_found: { type: integer }, returned: { type: integer }, removed: { type: integer }, new_7d: { type: integer }, reported: { type: integer }, open_appeals: { type: integer } } }
         claims: { type: object, properties: { open_claims: { type: integer }, approved: { type: integer }, flagged: { type: integer }, open_disputes: { type: integer } } }
         payments: { type: object, properties: { paid: { type: integer }, paid_amount: { type: integer, format: int64 }, commission: { type: integer, format: int64 }, pending_payout: { type: integer, format: int64 }, refund_requested: { type: integer } } }
         messaging: { type: object, properties: { conversations: { type: integer }, messages_7d: { type: integer }, open_reports: { type: integer }, handovers_completed: { type: integer }, handovers_stalled: { type: integer } } }
@@ -2023,7 +2206,7 @@ components:
         user_agent: { type: string }
         metadata: { type: object }
         created_at: { type: string, format: date-time }
-    UserStatus: { type: string, enum: [active, suspended, blocked] }
+    UserStatus: { type: string, enum: [active, suspended, blocked, deleted], description: "`deleted` = anonymized account; staff cannot change it" }
     Locale: { type: string, enum: [uz, ru, en] }
     ClaimStatus: { type: string, enum: [pending, info_requested, approved, rejected, cancelled, expired] }
     ClaimFlag:
@@ -2445,6 +2628,7 @@ components:
         sender_role: { type: [string, "null"], enum: [owner, finder, null] }
         mine: { type: boolean }
         client_id: { type: string, format: uuid, description: Only on my own messages sent with one }
+        contact_warning: { type: string, enum: [telegram, instagram, whatsapp, email, link], description: "Present when the text names an off-platform contact: delivered, both sides warned, queued for moderators. Card and phone numbers are refused (422) instead." }
         created_at: { type: string, format: date-time }
     Conversation:
       type: object
