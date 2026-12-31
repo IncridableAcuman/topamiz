@@ -47,7 +47,7 @@ UPDATE users SET role = $2 WHERE email = $1 RETURNING *;
 
 -- name: ListUsers :many
 SELECT * FROM users
-WHERE (sqlc.narg('query')::text IS NULL OR email ILIKE '%' || sqlc.narg('query') || '%' OR full_name ILIKE '%' || sqlc.narg('query') || '%')
+WHERE (sqlc.narg('query')::text IS NULL OR email ILIKE '%' || sqlc.narg('query') || '%' OR full_name ILIKE '%' || sqlc.narg('query') || '%' OR id::text = sqlc.narg('query'))
   AND (sqlc.narg('role')::text IS NULL OR role = sqlc.narg('role'))
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
 ORDER BY created_at DESC, id
@@ -55,7 +55,7 @@ LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountUsers :one
 SELECT count(*) FROM users
-WHERE (sqlc.narg('query')::text IS NULL OR email ILIKE '%' || sqlc.narg('query') || '%' OR full_name ILIKE '%' || sqlc.narg('query') || '%')
+WHERE (sqlc.narg('query')::text IS NULL OR email ILIKE '%' || sqlc.narg('query') || '%' OR full_name ILIKE '%' || sqlc.narg('query') || '%' OR id::text = sqlc.narg('query'))
   AND (sqlc.narg('role')::text IS NULL OR role = sqlc.narg('role'))
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'));
 

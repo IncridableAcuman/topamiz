@@ -13,7 +13,7 @@ import (
 
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM users
-WHERE ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%')
+WHERE ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%' OR id::text = $1)
   AND ($2::text IS NULL OR role = $2)
   AND ($3::text IS NULL OR status = $3)
 `
@@ -170,7 +170,7 @@ func (q *Queries) GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, e
 
 const listUsers = `-- name: ListUsers :many
 SELECT id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at, locale FROM users
-WHERE ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%')
+WHERE ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%' OR id::text = $1)
   AND ($2::text IS NULL OR role = $2)
   AND ($3::text IS NULL OR status = $3)
 ORDER BY created_at DESC, id
