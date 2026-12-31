@@ -15,8 +15,10 @@ api:           ## Run the API locally (needs `make up`)
 
 # Same API, but email always goes to Mailpit, whatever SMTP .env points at:
 # E2E signs up throwaway addresses that must never reach a real mail server.
-api-e2e:
-	$(ENV) export SMTP_HOST=localhost SMTP_PORT=1025 SMTP_USERNAME= SMTP_PASSWORD=; cd backend && go run ./cmd/api
+api-e2e:        ## API for Playwright: mail always goes to Mailpit; E2E_API_PORT/E2E_WEB_PORT pick ports
+	$(ENV) export SMTP_HOST=localhost SMTP_PORT=1025 SMTP_USERNAME= SMTP_PASSWORD= \
+	  HTTP_ADDR=:$${E2E_API_PORT:-8080} CORS_ALLOWED_ORIGINS=http://localhost:$${E2E_WEB_PORT:-4173}; \
+	  cd backend && go run ./cmd/api
 
 web:           ## Run the frontend dev server
 	cd frontend && npm run dev

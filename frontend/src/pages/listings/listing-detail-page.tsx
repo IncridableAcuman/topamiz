@@ -102,7 +102,7 @@ function ListingView({ listing }: { listing: Listing }) {
             </p>
           </div>
 
-          <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2">
+          <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">
             <Fact icon={<CategoryIcon icon={listing.category.icon} />} label={t('listings.detail.category')} value={nameIn(listing.category.names, language)} />
             <Fact icon={<MapPin />} label={t('listings.detail.region')} value={nameIn(listing.region.names, language)} />
             {listing.place && <Fact icon={<MapPin />} label={t('listings.detail.place')} value={listing.place} />}

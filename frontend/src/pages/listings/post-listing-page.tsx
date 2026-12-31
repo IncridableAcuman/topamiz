@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, HandHeart, MailWarning, SearchCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -12,7 +13,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/features/auth/store'
 import { listingsApi } from '@/features/listings/api'
-import { useCreateListing } from '@/features/listings/hooks'
+import { listingKeys, useCreateListing } from '@/features/listings/hooks'
 import { LISTING_FIELDS, listingSchema, toInput, type ListingFormValues } from '@/features/listings/schema'
 import type { ListingKind } from '@/features/listings/types'
 import { toDateOnly } from '@/lib/format'
@@ -51,6 +52,7 @@ function Wizard({ initialKind }: { initialKind: ListingKind | null }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const create = useCreateListing()
+  const qc = useQueryClient()
   const [step, setStep] = useState(initialKind ? 1 : 0)
   const [photos, setPhotos] = useState<Local[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -120,6 +122,9 @@ function Wizard({ initialKind }: { initialKind: ListingKind | null }) {
         }
         setProgress({ done: i + 1, total: photos.length })
       }
+      // The cached listing predates its photos.
+      await qc.invalidateQueries({ queryKey: listingKeys.detail(listing.id) })
+      void qc.invalidateQueries({ queryKey: ['listings'] })
     }
     toast.success(t('listings.form.published'))
     navigate(`/listings/${listing.id}`, { replace: true })
