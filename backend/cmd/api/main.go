@@ -63,7 +63,9 @@ func run() error {
 	}
 	defer rdb.Close()
 
-	store, err := storage.NewS3(ctx, cfg.S3)
+	store, err := retry(ctx, log, "object storage", 15, 2*time.Second, func() (*storage.S3, error) {
+		return storage.NewS3(ctx, cfg.S3)
+	})
 	if err != nil {
 		return err
 	}
@@ -145,4 +147,24 @@ func runEvery(ctx context.Context, interval time.Duration, f func()) {
 		case <-t.C:
 		}
 	}
+}
+
+// retry calls f until it succeeds, attempts run out or ctx ends. Used for
+// dependencies that may still be starting (containers, storage gateways).
+func retry[T any](ctx context.Context, log *slog.Logger, name string, attempts int, wait time.Duration, f func() (T, error)) (T, error) {
+	var zero T
+	var err error
+	for i := 1; i <= attempts; i++ {
+		var v T
+		if v, err = f(); err == nil {
+			return v, nil
+		}
+		log.Warn("dependency not ready", "dependency", name, "attempt", i, "err", err)
+		select {
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	return zero, fmt.Errorf("%s: %w", name, err)
 }

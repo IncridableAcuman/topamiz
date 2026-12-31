@@ -17,6 +17,9 @@ cd frontend && npm install && npm run dev   # Web: http://localhost:5173
 
 Tekshirish: `curl localhost:8080/readyz` → `{"status":"ok",...}`.
 
+- Emaillar (tasdiqlash, parol tiklash) dev'da **Mailpit**'ga tushadi: http://localhost:8025
+- Birinchi administrator: ro'yxatdan o'ting, so'ng `make admin EMAIL=siz@example.uz`
+
 Docker ichida API ham: `docker compose --profile full up --build`.
 
 ## Buyruqlar
@@ -25,7 +28,9 @@ Docker ichida API ham: `docker compose --profile full up --build`.
 |--------|----------|
 | `make test` | Backend + frontend testlari |
 | `make sqlc` | `queries/*.sql` dan Go kodini qayta generatsiya qilish |
-| `cd frontend && npm run test:e2e` | Playwright E2E |
+| `cd frontend && npm run test:e2e` | Playwright E2E (frontend) |
+| `cd frontend && npm run test:e2e:full` | To'liq stack E2E (`make up` kerak) |
+| `make admin EMAIL=… [ROLE=moderator]` | Foydalanuvchiga rol berish |
 
 Yangi migration: `backend/migrations/0000N_nom.sql` (Goose formati) — API ishga tushganda qo'llanadi.
 

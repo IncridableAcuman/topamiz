@@ -27,8 +27,19 @@ internal/
     httpx/            JSON javob, xato konverti, middleware (request id, log, recover, security headers)
     database/         pgx pool, migratsiya; sqlc/ — generatsiya qilingan kod
     cache/            Redis client
-    health/           /healthz (liveness), /readyz (Postgres + Redis)
-  identity/ users/ categories/ lostitems/ founditems/ media/ locations/
+    health/           /healthz (liveness), /readyz (Postgres + Redis + S3)
+    auth/             Bearer JWT middleware, RBAC (user / moderator / admin)
+    password/         Argon2id (PHC format)
+    token/            JWT access tokens, opaque tokens + SHA-256
+    ratelimit/        Redis fixed-window counters, per-IP middleware
+    mailer/           SMTP (Mailpit in dev)
+    storage/          S3 client (SeaweedFS in dev), private bucket
+    imaging/          image validation + re-encode (strips EXIF/GPS)
+    audit/            append-only audit_logs writer
+    validate/         field validation with Uzbek messages
+  identity/           register, login, refresh rotation, sessions, verify, reset
+  users/              /me profile + avatar, public profile, admin user control
+  categories/ lostitems/ founditems/ media/ locations/
   search/ matching/ claims/ rewards/ payments/ transactions/ messaging/
   notifications/ reviews/ moderation/ analytics/      ← keyingi bosqichlarda
 ```
@@ -42,6 +53,28 @@ internal/
 - Loglarda `password`, `token`, `phone`, `secret`… kalitlari avtomatik yashiriladi.
 - Konfiguratsiya faqat env orqali; production'da CORS `*` taqiqlangan.
 
+## Autentifikatsiya
+
+```
+login ──► access token (JWT HS256, 15 daq, faqat xotirada)
+      └─► refresh token (tasodifiy 256 bit, HttpOnly SameSite=Strict cookie,
+          Path=/api/v1/auth; DB'da faqat SHA-256 hash)
+```
+
+- **Sessiya** = bitta qurilma (`sessions` jadvali). Access token `sid` ni olib yuradi;
+  har so'rovda sessiya tirikligi va foydalanuvchi holati DB'dan tekshiriladi, shuning
+  uchun logout / sessiyani yopish / bloklash **darhol** kuchga kiradi. Rol ham token emas,
+  DB'dan olinadi.
+- **Rotation**: har refresh'da yangi token beriladi, eskisi `used_at` bilan belgilanadi.
+  Ishlatilgan token qayta kelsa (o'g'irlangan) — butun sessiya yopiladi. Bir necha soniya
+  ichidagi takror (bir nechta tab) — `409`, frontend qayta urinadi.
+- **CSRF**: cookie endpointlari (`/refresh`, `/logout`) `Origin` ni tekshiradi.
+- **Enumeration himoyasi**: register va forgot-password har doim `202`; noma'lum email
+  uchun ham Argon2 bajariladi (timing bir xil).
+- **Brute-force**: email bo'yicha 5 xato → 15 daqiqa blok; IP bo'yicha rate limit.
+- **Parol tiklash / o'zgartirish** boshqa sessiyalarni yopadi va xabar emaili yuboradi.
+- Birinchi admin faqat CLI orqali: `make admin EMAIL=...` (HTTP orqali imkonsiz).
+
 ## Frontend (`frontend/`)
 
 ```
@@ -52,7 +85,9 @@ src/
   components/listings kartalar va badge'lar
   features/<modul>/   har modulning API hook'lari (useQuery/useMutation)
   pages/              sahifalar
-  lib/api.ts          fetch client: base URL, credentials, timeout, ApiError
+  lib/api.ts          fetch client: base URL, credentials, timeout, ApiError,
+                      401 → bitta umumiy refresh → qayta so'rov
+  features/auth/      store (zustand), session (refresh/bootstrap), hooks, guards, schemas
   data/               vaqtinchalik statik ma'lumotlar (kategoriyalar, hududlar)
 ```
 
@@ -74,3 +109,4 @@ Qarang: [README](../README.md).
 | Go integratsiya (DB) | `TEST_DATABASE_URL` bo'lsa ishlaydi | `make test-backend` |
 | Frontend unit/komponent | Vitest + Testing Library | `cd frontend && npm test` |
 | E2E | Playwright (desktop + mobil) | `cd frontend && npm run test:e2e` |
+| E2E full stack | API + DB + Redis + S3 + Mailpit | `make up && cd frontend && npm run test:e2e:full` |

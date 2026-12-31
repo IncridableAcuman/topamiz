@@ -13,4 +13,13 @@
 | To'lov provayderi | Marketplace / split-payment yoki qonuniy escrow qo'llab-quvvatlaydigan provayder (masalan, Click, Payme, Uzum — rasmiy hujjat va shartlar tekshiriladi). | Phase 5 |
 | Komissiya stavkasi | Boshlang'ich foiz va minimal summa. Admin sozlaydi, lekin default kerak. | Phase 5 |
 | Shaxsiy ma'lumotlar | O'zbekiston "Shaxsga doir ma'lumotlar to'g'risida"gi qonuniga muvofiqlik, ma'lumotlarni lokal saqlash talabi (hosting joyi). | Phase 8 dan oldin |
-| SMS/Email provayderi | Tasdiqlash xabarlari uchun (Eskiz, Play Mobile, SMTP...). | Phase 1 |
+| SMS provayderi | Telefonni tasdiqlash va SMS xabarnomalar (Eskiz, Play Mobile...). Telefon hozir ixtiyoriy va tasdiqlanmagan. | Phase 1 → kutilmoqda |
+| Production email | SMTP provayderi va `topamiz.uz` domeni uchun SPF/DKIM. Kod SMTP orqali ishlaydi; dev'da Mailpit. | Phase 8 dan oldin |
+
+## Texnik qarorlar (PO tasdig'i shart emas)
+
+| # | Sana | Qaror | Sabab |
+|---|------|-------|-------|
+| T1 | 2026-12-31 | Dev S3: SeaweedFS (MinIO o'rniga) | MinIO ochiq Docker image'larni tarqatishni to'xtatgan. Kod S3 API'ga yozilgan, production'da istalgan S3-compatible xizmat ishlaydi. |
+| T2 | 2026-12-31 | Access token faqat brauzer xotirasida, refresh — HttpOnly cookie | XSS orqali tokenni o'g'irlab, uzoq saqlash imkoni bo'lmaydi. |
+| T3 | 2026-12-31 | Ommaviy profilda "Ali V." ko'rinishi | To'liq familiya va kontaktlar ommaga chiqmaydi. |
