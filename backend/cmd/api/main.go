@@ -112,7 +112,7 @@ func run() error {
 		Pool:            pool,
 		Limits:          ratelimit.Scaled(ratelimit.NewRedisStore(rdb), int64(cfg.RateLimitMultiplier)),
 		Storage:         store,
-		MediaSecret:     cfg.Auth.JWTSecret,
+		MediaSecret:     cfg.Auth.MediaSigningKey,
 		DataBox:         dataBox,
 		BootstrapAdmins: cfg.BootstrapAdmins,
 		PublicDir:       cfg.PublicDir,

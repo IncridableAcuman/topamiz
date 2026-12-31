@@ -215,7 +215,7 @@ func TestProductionRequiresTLSAndHTTPS(t *testing.T) {
 func TestProductionRenderNeonConfig(t *testing.T) {
 	m := map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
 		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
-		"JWT_SECRET":   strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"JWT_SECRET":   strings.Repeat("s", 40), "MEDIA_SIGNING_KEY": strings.Repeat("m", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
 		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
 		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "BOOTSTRAP_ADMIN_EMAILS": "boss@topamiz.uz",
 		"PUBLIC_DIR": "/app/public", "TRUST_PROXY": "true"}
@@ -241,7 +241,7 @@ func TestProductionRenderNeonConfig(t *testing.T) {
 func TestPaymeAllowedIPs(t *testing.T) {
 	m := map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
 		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
-		"JWT_SECRET":   strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"JWT_SECRET":   strings.Repeat("s", 40), "MEDIA_SIGNING_KEY": strings.Repeat("m", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
 		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
 		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 		"PAYMENTS_MODE":       "sandbox", "PAYME_MERCHANT_ID": "m", "PAYME_KEY": "k"}
@@ -271,5 +271,45 @@ func TestPaymeAllowedIPs(t *testing.T) {
 	m["PAYMENTS_MODE"] = "disabled"
 	if _, err := Load(env(m)); err != nil {
 		t.Fatalf("disabled payments: %v", err)
+	}
+}
+
+func TestMediaSigningKey(t *testing.T) {
+	m := map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
+		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
+		"JWT_SECRET":   strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}
+	for _, tc := range []struct{ key, wantErr string }{
+		{"", "required in production"},
+		{"short", "must be at least 32 bytes"},
+		{strings.Repeat("s", 40), "must differ from JWT_SECRET"},
+	} {
+		if tc.key == "" {
+			delete(m, "MEDIA_SIGNING_KEY")
+		} else {
+			m["MEDIA_SIGNING_KEY"] = tc.key
+		}
+		if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "MEDIA_SIGNING_KEY: "+tc.wantErr) {
+			t.Fatalf("key %q: %v", tc.key, err)
+		}
+	}
+	m["MEDIA_SIGNING_KEY"] = strings.Repeat("m", 40)
+	cfg, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(cfg.Auth.MediaSigningKey) != strings.Repeat("m", 40) {
+		t.Fatal("media key not loaded")
+	}
+	// Development: falls back to JWT_SECRET so local setups keep working.
+	dev := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x", "JWT_SECRET": strings.Repeat("j", 32),
+		"S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b"}
+	cfg, err = Load(env(dev))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(cfg.Auth.MediaSigningKey) != strings.Repeat("j", 32) {
+		t.Fatal("development fallback missing")
 	}
 }

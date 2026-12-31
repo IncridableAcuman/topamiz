@@ -43,7 +43,7 @@ Daraja: **CRITICAL**: production'ga chiqishni bloklaydi; **HIGH**: jiddiy xavf, 
 | LOW-2 | LOW | HSTS yo'q; SPA uchun CSP yo'q | ✅ Production'da HSTS; SPA hash'langan CSP, `frame-ancestors 'none'` bilan |
 | LOW-3 | LOW | Login parol uzunligini baytda, ro'yxatdan o'tish belgida sanardi | ✅ Ikkalasi ham belgida |
 | LOW-4 | LOW | Topshirish va mukofot tekshiruvi tranzaksiyadan tashqarida edi | ✅ `claims.LockApproved` tranzaksiya ichida |
-| LOW-5 | LOW | `JWT_SECRET` media imzosi va WS ticket uchun ham ildiz (HKDF bilan ajratilgan) | ⏳ Ochiq. Ixtiyoriy alohida `MEDIA_SIGNING_KEY` |
+| LOW-5 | LOW | `JWT_SECRET` media imzosi va WS ticket uchun ham ildiz (HKDF bilan ajratilgan) | ✅ Alohida `MEDIA_SIGNING_KEY`: production'da majburiy va `JWT_SECRET`dan farqli bo'lishi shart; Render uni o'zi yaratadi |
 | LOW-6 | LOW | Audit filtridagi LIKE wildcard'lar ekranlanmagan (faqat admin) | ⏳ Ochiq, zararsiz |
 | INFO | INFO | WS ticket 30 s ichida takror ishlatilishi mumkin (sessiya har 2 daqiqada tekshiriladi); WS ulanish limiti instance bo'yicha; logger redaktsiya ro'yxatida `answer`/`proof` yo'q (hozir loglanmaydi); moderatorlar foydalanuvchi emailini ko'radi; Payme `CreateTransaction` replay summani qayta solishtirmaydi (summa yaratilishda qotadi) | Qayd etildi |
 

@@ -89,6 +89,7 @@ Batafsil: [PAYMENT_PRODUCTION_READINESS.md](../operations/PAYMENT_PRODUCTION_REA
 - Hech bir secret repoda yo'q (`.env` ignore qilingan). Render'da `sync: false` yoki `generateValue`.
 - `DATA_ENCRYPTION_KEY` hech qachon avtomatik yaratilmaydi. U oflayn nusxa bilan saqlanadi: yo'qolsa,
   shifrlangan ma'lumot tiklanmaydi.
+- Har vazifaga alohida kalit: `JWT_SECRET` faqat access token uchun, `MEDIA_SIGNING_KEY` rasm havolalari va WebSocket ticketlari uchun (production'da farqli bo'lishi shart), `DATA_ENCRYPTION_KEY` shifrlash uchun.
 - Kalit va parollar loglarga chiqmaydi (startup faqat kalit ID'larini yozadi).
 
 ## Ochiq xavflar
@@ -97,6 +98,5 @@ Batafsil: [PAYMENT_PRODUCTION_READINESS.md](../operations/PAYMENT_PRODUCTION_REA
 |---|---|---|
 | MEDIUM-1 | Ro'yxatdan o'tish email mavjudligini ochadi | PO qarori (DECISIONS) |
 | MEDIUM-6 | Moderatorlar nizoli arizaning maxfiy javoblarini ko'radi | PO qarori |
-| LOW-5 | `JWT_SECRET` media va ticket imzosi uchun ham ildiz | Ixtiyoriy `MEDIA_SIGNING_KEY` |
 | — | Shaxsiy ma'lumotlar lokalizatsiyasi (Neon/Render AQShda) | Yurist + PO |
 | — | Tashqi monitoring va ogohlantirish ulanmagan | Deploydan oldin (MONITORING.md) |

@@ -55,7 +55,7 @@ type Deps struct {
 	Issuer   *token.Issuer
 	Identity identity.Config
 	Cookie   identity.CookieConfig
-	// MediaSecret signs listing image URLs (derived from the JWT secret).
+	// MediaSecret signs listing image URLs and realtime tickets (MEDIA_SIGNING_KEY).
 	MediaSecret []byte
 	Matching    matching.Config
 	// DataBox encrypts verification answers at rest.

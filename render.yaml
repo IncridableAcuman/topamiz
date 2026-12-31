@@ -64,6 +64,11 @@ services:
 
       - key: JWT_SECRET
         generateValue: true
+      # Signs image URLs and realtime tickets; separate from JWT_SECRET so one
+      # leak or rotation does not affect the other. Safe to let Render generate:
+      # rotating it only expires open image links and 30 s tickets.
+      - key: MEDIA_SIGNING_KEY
+        generateValue: true
       # openssl rand -base64 32 — keep an offline copy: without it encrypted
       # verification data is unrecoverable. Never let Render generate it.
       - key: DATA_ENCRYPTION_KEY

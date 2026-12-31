@@ -80,7 +80,7 @@ Tranzaksion email provayderi (masalan Brevo, Mailgun, Postmark, Amazon SES, yoki
    | `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | 3-bo'limdan |
    | `BOOTSTRAP_ADMIN_EMAILS` | Asosiy admin emaili (5-bo'lim) |
 
-   `JWT_SECRET`ni Render o'zi yaratadi (`generateValue`). `REDIS_URL` Key Value'dan avtomatik keladi.
+   `JWT_SECRET` va `MEDIA_SIGNING_KEY`ni Render o'zi yaratadi (`generateValue`). `REDIS_URL` Key Value'dan avtomatik keladi.
 4. **Apply**. Birinchi build ~3–5 daqiqa. Health check: `/readyz` 200 qaytarishi kerak (Postgres, Redis, S3).
 5. Tarif: `starter` (0.5 CPU, 512 MB). **Free tarifda instance uxlaydi**: WebSocket, matching worker va soatlik
    ishlar to'xtaydi, shuning uchun production uchun yaroqsiz.
@@ -128,7 +128,7 @@ curl -sI https://topamiz.onrender.com/ | grep -i -E 'strict-transport|content-se
 
 ## Muhit o'zgaruvchilari (to'liq ro'yxat)
 
-**Majburiy** (production): `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` (≥32 bayt), `S3_ACCESS_KEY`,
+**Majburiy** (production): `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` (≥32 bayt), `MEDIA_SIGNING_KEY` (≥32 bayt, `JWT_SECRET`dan farqli), `S3_ACCESS_KEY`,
 `S3_SECRET_KEY`, `DATA_ENCRYPTION_KEY` yoki `DATA_ENCRYPTION_KEYS`.
 
 | O'zgaruvchi | Standart | Render qiymati | Izoh |
@@ -146,7 +146,8 @@ curl -sI https://topamiz.onrender.com/ | grep -i -E 'strict-transport|content-se
 | `DATABASE_URL` | — | secret | Neon direct, `sslmode=require` |
 | `DATABASE_MAX_CONNS` / `DATABASE_MIN_CONNS` / `DATABASE_MAX_CONN_LIFETIME` | 20 / 2 / 1h | 10 / 2 / 1h | +1 LISTEN ulanishi |
 | `REDIS_URL` | — | Key Value'dan | |
-| `JWT_SECRET` | — | generateValue | Media imzosi va WS ticket ham undan (HKDF) |
+| `JWT_SECRET` | — | generateValue | Faqat access token imzosi |
+| `MEDIA_SIGNING_KEY` | dev'da `JWT_SECRET` | generateValue | Rasm havolalari va WS ticket imzosi. Almashtirilsa faqat ochiq rasm havolalari (6–12 soat) va 30 soniyalik ticketlar eskiradi |
 | `JWT_ISSUER` | `topamiz` | standart | |
 | `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL` / `SESSION_MAX_AGE` | 15m / 720h / 2160h | standart | Access ≤ 1h |
 | `COOKIE_SECURE` / `COOKIE_DOMAIN` | `true` / bo'sh | `true` / bo'sh | Production'da Secure majburiy |

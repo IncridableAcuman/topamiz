@@ -69,16 +69,21 @@ type Config struct {
 }
 
 type AuthConfig struct {
-	JWTSecret     []byte
-	JWTIssuer     string
-	AccessTTL     time.Duration
-	RefreshTTL    time.Duration
-	SessionMaxAge time.Duration
-	CookieSecure  bool
-	CookieDomain  string
-	Argon2Memory  uint32 // KiB
-	Argon2Time    uint32
-	Argon2Threads uint8
+	JWTSecret []byte
+	// MediaSigningKey (MEDIA_SIGNING_KEY) signs listing image URLs and
+	// realtime tickets, so that a leak or rotation of one secret does not
+	// touch the other. Required in production and must differ from
+	// JWT_SECRET; in development and tests it falls back to JWT_SECRET.
+	MediaSigningKey []byte
+	JWTIssuer       string
+	AccessTTL       time.Duration
+	RefreshTTL      time.Duration
+	SessionMaxAge   time.Duration
+	CookieSecure    bool
+	CookieDomain    string
+	Argon2Memory    uint32 // KiB
+	Argon2Time      uint32
+	Argon2Threads   uint8
 	// Argon2MaxConcurrent (ARGON2_MAX_CONCURRENT): simultaneous hashes; with
 	// 64 MiB each, 3 fits a 512 MB instance.
 	Argon2MaxConcurrent int
@@ -194,6 +199,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		},
 		Auth: AuthConfig{
 			JWTSecret:           []byte(l.required("JWT_SECRET")),
+			MediaSigningKey:     []byte(l.str("MEDIA_SIGNING_KEY", "")),
 			JWTIssuer:           l.str("JWT_ISSUER", "topamiz"),
 			AccessTTL:           l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
 			RefreshTTL:          l.dur("REFRESH_TOKEN_TTL", 30*24*time.Hour),
@@ -246,6 +252,16 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 
 	if len(cfg.Auth.JWTSecret) > 0 && len(cfg.Auth.JWTSecret) < 32 {
 		l.errs = append(l.errs, errors.New("JWT_SECRET: must be at least 32 bytes"))
+	}
+	switch {
+	case len(cfg.Auth.MediaSigningKey) == 0 && cfg.Env == EnvProduction:
+		l.errs = append(l.errs, errors.New("MEDIA_SIGNING_KEY: required in production (separate from JWT_SECRET)"))
+	case len(cfg.Auth.MediaSigningKey) == 0:
+		cfg.Auth.MediaSigningKey = cfg.Auth.JWTSecret // development and tests only
+	case len(cfg.Auth.MediaSigningKey) < 32:
+		l.errs = append(l.errs, errors.New("MEDIA_SIGNING_KEY: must be at least 32 bytes"))
+	case cfg.Env == EnvProduction && string(cfg.Auth.MediaSigningKey) == string(cfg.Auth.JWTSecret):
+		l.errs = append(l.errs, errors.New("MEDIA_SIGNING_KEY: must differ from JWT_SECRET"))
 	}
 	if cfg.Auth.AccessTTL > time.Hour {
 		l.errs = append(l.errs, errors.New("ACCESS_TOKEN_TTL: must not exceed 1h"))
