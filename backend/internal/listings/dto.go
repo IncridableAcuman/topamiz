@@ -58,6 +58,10 @@ type Listing struct {
 	Private      *string              `json:"private_details,omitempty"`
 	CloseReason  *string              `json:"close_reason,omitempty"`
 	ClosedAt     *time.Time           `json:"closed_at,omitempty"`
+	// Removal by a moderator: shown to the owner and staff only.
+	RemovedReason *string    `json:"removed_reason,omitempty"`
+	RemovedNote   *string    `json:"removed_note,omitempty"`
+	RemovedAt     *time.Time `json:"removed_at,omitempty"`
 }
 
 type Page struct {

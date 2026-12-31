@@ -123,3 +123,49 @@ UPDATE handovers SET status = 'completed', completed_at = now() WHERE id = $1 RE
 
 -- name: SetHandoverCancelled :one
 UPDATE handovers SET status = 'cancelled', cancelled_at = now(), code_enc = NULL WHERE id = $1 RETURNING *;
+
+-- name: ListMessageReports :many
+SELECT r.*, m.conversation_id, m.sender_id, m.body, m.kind AS message_kind, m.created_at AS message_at
+FROM message_reports r JOIN messages m ON m.id = r.message_id
+WHERE r.status = @status
+ORDER BY r.created_at
+LIMIT @lim OFFSET @off;
+
+-- name: GetMessageReport :one
+SELECT * FROM message_reports WHERE id = $1;
+
+-- name: ReviewMessageReports :execrows
+-- Reviews every open report on the same message at once.
+UPDATE message_reports SET status = @status, reviewed_by = @reviewed_by, reviewed_at = now()
+WHERE message_id = @message_id AND status = 'open';
+
+-- name: MessagesAround :many
+-- Ten messages before the reported one, the message itself and five after.
+SELECT * FROM (
+  (SELECT * FROM messages m1 WHERE m1.conversation_id = @conversation_id AND m1.id <= @message_id ORDER BY m1.id DESC LIMIT 11)
+  UNION ALL
+  (SELECT * FROM messages m2 WHERE m2.conversation_id = @conversation_id AND m2.id > @message_id ORDER BY m2.id LIMIT 5)
+) w ORDER BY id;
+
+-- name: ListAllMessages :many
+SELECT * FROM messages WHERE conversation_id = $1 ORDER BY id LIMIT 500;
+
+-- name: ListStalledHandovers :many
+SELECT * FROM handovers WHERE status = 'handed_over' AND handed_over_at < @before::timestamptz ORDER BY handed_over_at LIMIT 100;
+
+-- name: HandoversToRemind :many
+SELECT * FROM handovers
+WHERE status = 'handed_over' AND reminded_at IS NULL AND handed_over_at < @before::timestamptz
+ORDER BY handed_over_at LIMIT 200
+FOR UPDATE SKIP LOCKED;
+
+-- name: SetHandoverReminded :exec
+UPDATE handovers SET reminded_at = now() WHERE id = $1;
+
+-- name: MessagingStats :one
+SELECT
+  (SELECT count(*) FROM conversations)::int                                                     AS conversations,
+  (SELECT count(*) FROM messages WHERE kind = 'text' AND created_at > now() - interval '7 days')::int AS messages_7d,
+  (SELECT count(DISTINCT message_id) FROM message_reports WHERE status = 'open')::int           AS open_reports,
+  (SELECT count(*) FROM handovers WHERE status = 'completed')::int                              AS handovers_completed,
+  (SELECT count(*) FROM handovers WHERE status = 'handed_over' AND handed_over_at < now() - interval '48 hours')::int AS handovers_stalled;

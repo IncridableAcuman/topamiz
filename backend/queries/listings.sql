@@ -110,3 +110,47 @@ LIMIT @lim;
 -- name: ListListingsByIDsForStaff :many
 -- Investigations: deleted listings included.
 SELECT * FROM listings WHERE id = ANY(@ids::uuid[]);
+
+-- name: CreateListingReport :execrows
+INSERT INTO listing_reports (listing_id, reporter_id, reason, note)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (listing_id, reporter_id) DO NOTHING;
+
+-- name: ListReportedListings :many
+-- Moderation queue: one row per listing with reports in the given status.
+SELECT listing_id, count(*)::int AS reports, array_agg(DISTINCT reason)::text[] AS reasons,
+       min(created_at)::timestamptz AS first_at, max(created_at)::timestamptz AS last_at
+FROM listing_reports
+WHERE status = @status
+GROUP BY listing_id
+ORDER BY count(*) DESC, min(created_at)
+LIMIT @lim OFFSET @off;
+
+-- name: ListReportsForListing :many
+SELECT * FROM listing_reports WHERE listing_id = $1 ORDER BY created_at DESC;
+
+-- name: ReviewListingReports :execrows
+UPDATE listing_reports SET status = @status, reviewed_by = @reviewed_by, reviewed_at = now()
+WHERE listing_id = @listing_id AND status = 'open';
+
+-- name: RemoveListing :one
+UPDATE listings
+SET status = 'removed', close_reason = NULL, removed_reason = $2, removed_note = $3, removed_at = now()
+WHERE id = $1 AND status <> 'removed' AND deleted_at IS NULL
+RETURNING *;
+
+-- name: RestoreListing :one
+UPDATE listings
+SET status = 'active', removed_reason = NULL, removed_note = NULL, removed_at = NULL, closed_at = NULL
+WHERE id = $1 AND status = 'removed' AND deleted_at IS NULL
+RETURNING *;
+
+-- name: ListingStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'active' AND kind = 'lost' AND expires_at > now())::int  AS active_lost,
+  count(*) FILTER (WHERE status = 'active' AND kind = 'found' AND expires_at > now())::int AS active_found,
+  count(*) FILTER (WHERE status = 'closed' AND close_reason = 'returned')::int             AS returned,
+  count(*) FILTER (WHERE status = 'removed')::int                                          AS removed,
+  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int                      AS new_7d,
+  (SELECT count(DISTINCT listing_id) FROM listing_reports WHERE listing_reports.status = 'open')::int AS reported
+FROM listings WHERE deleted_at IS NULL;

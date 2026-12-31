@@ -581,6 +581,37 @@ func (q *Queries) PaymeStatement(ctx context.Context, arg PaymeStatementParams) 
 	return items, nil
 }
 
+const paymentStats = `-- name: PaymentStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'paid')::int                                        AS paid,
+  COALESCE(sum(amount) FILTER (WHERE status = 'paid'), 0)::bigint                     AS paid_amount,
+  COALESCE(sum(commission) FILTER (WHERE status = 'paid'), 0)::bigint                 AS commission,
+  COALESCE(sum(finder_amount) FILTER (WHERE status = 'paid' AND payout_status IN ('pending_payout', 'on_hold')), 0)::bigint AS pending_payout,
+  count(*) FILTER (WHERE status = 'refund_requested')::int                            AS refund_requested
+FROM payments
+`
+
+type PaymentStatsRow struct {
+	Paid            int32 `json:"paid"`
+	PaidAmount      int64 `json:"paid_amount"`
+	Commission      int64 `json:"commission"`
+	PendingPayout   int64 `json:"pending_payout"`
+	RefundRequested int32 `json:"refund_requested"`
+}
+
+func (q *Queries) PaymentStats(ctx context.Context) (PaymentStatsRow, error) {
+	row := q.db.QueryRow(ctx, paymentStats)
+	var i PaymentStatsRow
+	err := row.Scan(
+		&i.Paid,
+		&i.PaidAmount,
+		&i.Commission,
+		&i.PendingPayout,
+		&i.RefundRequested,
+	)
+	return i, err
+}
+
 const setAgreementStatus = `-- name: SetAgreementStatus :one
 UPDATE reward_agreements SET status = $2 WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, amount, proposed_by, rounds, commission_bps, commission, finder_amount, agreed_at, created_at, updated_at
 `

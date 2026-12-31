@@ -124,7 +124,7 @@ func (s *Service) StaffViews(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	ls, err := s.renderAs(ctx, nil, rows, true)
+	ls, err := s.renderAs(ctx, nil, rows, viewInvestigate)
 	if err != nil {
 		return nil, err
 	}

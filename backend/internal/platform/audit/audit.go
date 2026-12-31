@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -67,6 +69,12 @@ const (
 	HandoverHandedOver      = "handover.handed_over"
 	HandoverCompleted       = "handover.completed"
 	HandoverCancelled       = "handover.cancelled"
+	ListingReported         = "listing.reported"
+	ListingRemoved          = "listing.removed"
+	ListingRestored         = "listing.restored"
+	ListingReportsDismissed = "listing.reports_dismissed"
+	MessageReportReviewed   = "message.report_reviewed"
+	ConversationStaffViewed = "conversation.viewed_by_staff"
 )
 
 type Entry struct {
@@ -111,3 +119,58 @@ func (r *Recorder) RecordBestEffort(ctx context.Context, q sqlc.Querier, e Entry
 }
 
 func Ptr(id uuid.UUID) *uuid.UUID { return &id }
+
+// Log is an audit record as admins read it.
+type Log struct {
+	ID         int64           `json:"id"`
+	ActorID    *uuid.UUID      `json:"actor_id"`
+	Action     string          `json:"action"`
+	TargetType string          `json:"target_type"`
+	TargetID   string          `json:"target_id"`
+	IP         string          `json:"ip"`
+	UserAgent  string          `json:"user_agent"`
+	Metadata   json.RawMessage `json:"metadata"`
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+// Filter narrows List. Action matches by prefix ("claim." lists all claim
+// actions); BeforeID pages backwards (keyset).
+type Filter struct {
+	Action, TargetType, TargetID string
+	ActorID                      *uuid.UUID
+	BeforeID                     *int64
+	Limit                        int
+}
+
+// List returns audit records newest first, plus whether more exist.
+func (r *Recorder) List(ctx context.Context, q sqlc.Querier, f Filter) ([]Log, bool, error) {
+	if f.Limit <= 0 || f.Limit > 200 {
+		f.Limit = 50
+	}
+	// LIKE wildcards in the prefix are escaped so "%" cannot match everything.
+	f.Action = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Action)
+	rows, err := q.ListAuditLogs(ctx, sqlc.ListAuditLogsParams{
+		Action: nonEmpty(f.Action), ActorID: f.ActorID, TargetType: nonEmpty(f.TargetType), TargetID: nonEmpty(f.TargetID),
+		BeforeID: f.BeforeID, Lim: int32(f.Limit + 1),
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	more := len(rows) > f.Limit
+	if more {
+		rows = rows[:f.Limit]
+	}
+	out := make([]Log, len(rows))
+	for i, x := range rows {
+		out[i] = Log{ID: x.ID, ActorID: x.ActorID, Action: x.Action, TargetType: x.TargetType, TargetID: x.TargetID, IP: x.Ip, UserAgent: x.UserAgent,
+			Metadata: json.RawMessage(x.Metadata), CreatedAt: x.CreatedAt}
+	}
+	return out, more, nil
+}
+
+func nonEmpty(s string) *string {
+	if s = strings.TrimSpace(s); s == "" {
+		return nil
+	}
+	return &s
+}

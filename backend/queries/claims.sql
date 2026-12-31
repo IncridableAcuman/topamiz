@@ -117,3 +117,13 @@ SET status = @status, outcome = sqlc.narg(outcome), resolution = sqlc.narg(resol
     resolved_at = sqlc.narg(resolved_at), updated_at = now()
 WHERE id = @id
 RETURNING *;
+
+-- name: ClaimStats :one
+SELECT
+  (SELECT count(*) FROM claims WHERE status IN ('pending', 'info_requested'))::int        AS open_claims,
+  (SELECT count(*) FROM claims WHERE status = 'approved')::int                             AS approved,
+  (SELECT count(*) FROM claims WHERE cardinality(flags) > 0 AND status IN ('pending', 'info_requested'))::int AS flagged,
+  (SELECT count(*) FROM disputes WHERE status IN ('open', 'investigating'))::int           AS open_disputes;
+
+-- name: ClaimHasDispute :one
+SELECT EXISTS (SELECT 1 FROM disputes WHERE claim_id = $1)::bool;

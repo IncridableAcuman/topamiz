@@ -480,3 +480,17 @@ func (s *Service) AgreementStatus(ctx context.Context, q *sqlc.Queries, claimID 
 	}
 	return a.Status, err
 }
+
+// Stats sums payments for the admin dashboard (amounts in tiyin).
+type Stats struct {
+	Paid            int   `json:"paid"`
+	PaidAmount      int64 `json:"paid_amount"`
+	Commission      int64 `json:"commission"`
+	PendingPayout   int64 `json:"pending_payout"`
+	RefundRequested int   `json:"refund_requested"`
+}
+
+func (s *Service) Stats(ctx context.Context) (Stats, error) {
+	r, err := s.q.PaymentStats(ctx)
+	return Stats{Paid: int(r.Paid), PaidAmount: r.PaidAmount, Commission: r.Commission, PendingPayout: r.PendingPayout, RefundRequested: int(r.RefundRequested)}, err
+}

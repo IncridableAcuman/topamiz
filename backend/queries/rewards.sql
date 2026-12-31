@@ -100,3 +100,12 @@ RETURNING *;
 SELECT * FROM payme_transactions
 WHERE payme_time >= @from_ms AND payme_time <= @to_ms
 ORDER BY payme_time;
+
+-- name: PaymentStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'paid')::int                                        AS paid,
+  COALESCE(sum(amount) FILTER (WHERE status = 'paid'), 0)::bigint                     AS paid_amount,
+  COALESCE(sum(commission) FILTER (WHERE status = 'paid'), 0)::bigint                 AS commission,
+  COALESCE(sum(finder_amount) FILTER (WHERE status = 'paid' AND payout_status IN ('pending_payout', 'on_hold')), 0)::bigint AS pending_payout,
+  count(*) FILTER (WHERE status = 'refund_requested')::int                            AS refund_requested
+FROM payments;

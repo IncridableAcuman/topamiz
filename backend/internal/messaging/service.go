@@ -72,6 +72,7 @@ var reportReasons = map[string]bool{"spam": true, "abuse": true, "scam": true, "
 
 type Claims interface {
 	Parties(ctx context.Context, id uuid.UUID) (claims.Parties, error)
+	HasDispute(ctx context.Context, claimID uuid.UUID) (bool, error)
 }
 
 type Rewards interface {

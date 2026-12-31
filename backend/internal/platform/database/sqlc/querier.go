@@ -15,8 +15,10 @@ type Querier interface {
 	AddListingImage(ctx context.Context, arg AddListingImageParams) (ListingImage, error)
 	AnswerClaimQuestion(ctx context.Context, arg AnswerClaimQuestionParams) (int64, error)
 	ClaimCountsForListings(ctx context.Context, ids []uuid.UUID) ([]ClaimCountsForListingsRow, error)
+	ClaimHasDispute(ctx context.Context, claimID uuid.UUID) (bool, error)
 	// Takes due jobs; concurrent workers skip each other's rows.
 	ClaimMatchQueue(ctx context.Context, lim int32) ([]ClaimMatchQueueRow, error)
+	ClaimStats(ctx context.Context) (ClaimStatsRow, error)
 	// Fraud signals for one claimant.
 	ClaimantHistory(ctx context.Context, arg ClaimantHistoryParams) (ClaimantHistoryRow, error)
 	CloseListing(ctx context.Context, arg CloseListingParams) (Listing, error)
@@ -36,6 +38,7 @@ type Querier interface {
 	CreateDispute(ctx context.Context, arg CreateDisputeParams) (Dispute, error)
 	CreateHandover(ctx context.Context, arg CreateHandoverParams) (Handover, error)
 	CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error)
+	CreateListingReport(ctx context.Context, arg CreateListingReportParams) (int64, error)
 	CreateMatchReport(ctx context.Context, arg CreateMatchReportParams) (int64, error)
 	CreateMessageReport(ctx context.Context, arg CreateMessageReportParams) (int64, error)
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) error
@@ -75,6 +78,7 @@ type Querier interface {
 	GetMatchByPair(ctx context.Context, arg GetMatchByPairParams) (Match, error)
 	GetMessage(ctx context.Context, id int64) (Message, error)
 	GetMessageByClientID(ctx context.Context, arg GetMessageByClientIDParams) (Message, error)
+	GetMessageReport(ctx context.Context, id uuid.UUID) (MessageReport, error)
 	// ----------------------------------------------------------------- Payme
 	GetPaymeTx(ctx context.Context, paymeID string) (PaymeTransaction, error)
 	GetPaymeTxForUpdate(ctx context.Context, paymeID string) (PaymeTransaction, error)
@@ -88,6 +92,7 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error)
 	HandoverFailedAttempt(ctx context.Context, id uuid.UUID) (Handover, error)
+	HandoversToRemind(ctx context.Context, before time.Time) ([]Handover, error)
 	HasApprovedClaim(ctx context.Context, listingID uuid.UUID) (bool, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	InsertClaimAnswer(ctx context.Context, arg InsertClaimAnswerParams) error
@@ -98,6 +103,8 @@ type Querier interface {
 	InvalidateOneTimeTokens(ctx context.Context, arg InvalidateOneTimeTokensParams) error
 	LastMessages(ctx context.Context, ids []uuid.UUID) ([]Message, error)
 	ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]Session, error)
+	ListAllMessages(ctx context.Context, conversationID uuid.UUID) ([]Message, error)
+	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]AuditLog, error)
 	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
 	ListCategories(ctx context.Context) ([]Category, error)
 	ListClaimAnswers(ctx context.Context, claimID uuid.UUID) ([]ClaimAnswer, error)
@@ -118,6 +125,7 @@ type Querier interface {
 	// Active listings of @kind in the given categories and date window.
 	ListMatchCandidates(ctx context.Context, arg ListMatchCandidatesParams) ([]ListMatchCandidatesRow, error)
 	ListMatchesForListings(ctx context.Context, arg ListMatchesForListingsParams) ([]Match, error)
+	ListMessageReports(ctx context.Context, arg ListMessageReportsParams) ([]ListMessageReportsRow, error)
 	ListMessagesAfter(ctx context.Context, arg ListMessagesAfterParams) ([]Message, error)
 	// Newest first; the service reverses the page.
 	ListMessagesBefore(ctx context.Context, arg ListMessagesBeforeParams) ([]Message, error)
@@ -133,8 +141,13 @@ type Querier interface {
 	// `colors` are word regexes (any may match).
 	ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error)
 	ListRegions(ctx context.Context) ([]Region, error)
+	// Moderation queue: one row per listing with reports in the given status.
+	ListReportedListings(ctx context.Context, arg ListReportedListingsParams) ([]ListReportedListingsRow, error)
+	ListReportsForListing(ctx context.Context, listingID uuid.UUID) ([]ListingReport, error)
 	ListRewardEvents(ctx context.Context, agreementID uuid.UUID) ([]RewardEvent, error)
+	ListStalledHandovers(ctx context.Context, before time.Time) ([]Handover, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
+	ListingStats(ctx context.Context) (ListingStatsRow, error)
 	LivePaymentForAgreement(ctx context.Context, agreementID uuid.UUID) (Payment, error)
 	// Read markers only move forward and never past the last message.
 	MarkConversationRead(ctx context.Context, arg MarkConversationReadParams) (Conversation, error)
@@ -143,14 +156,27 @@ type Querier interface {
 	// Pairs that no longer pass but were acted on: kept for history only.
 	MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatchesParams) error
 	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
+	MatchReportReasons(ctx context.Context) ([]MatchReportReasonsRow, error)
+	// Precision per score band for tuning MATCH_WEIGHTS: how many suggestions
+	// were confirmed by an approved claim and how many were reported as wrong.
+	MatchScoreBuckets(ctx context.Context) ([]MatchScoreBucketsRow, error)
+	// Ten messages before the reported one, the message itself and five after.
+	MessagesAround(ctx context.Context, arg MessagesAroundParams) ([]Message, error)
+	MessagingStats(ctx context.Context) (MessagingStatsRow, error)
 	// Delivered to LISTENers only when the surrounding transaction commits.
 	NotifyEvent(ctx context.Context, arg NotifyEventParams) error
 	OpenClaimsForListing(ctx context.Context, listingID uuid.UUID) ([]Claim, error)
 	PaymeStatement(ctx context.Context, arg PaymeStatementParams) ([]PaymeTransaction, error)
+	PaymentStats(ctx context.Context) (PaymentStatsRow, error)
 	RehashUserPassword(ctx context.Context, arg RehashUserPasswordParams) error
+	RemoveListing(ctx context.Context, arg RemoveListingParams) (Listing, error)
 	// Reopens a closed listing or renews an expired one.
 	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
+	RestoreListing(ctx context.Context, id uuid.UUID) (Listing, error)
 	RetryMatch(ctx context.Context, arg RetryMatchParams) error
+	ReviewListingReports(ctx context.Context, arg ReviewListingReportsParams) (int64, error)
+	// Reviews every open report on the same message at once.
+	ReviewMessageReports(ctx context.Context, arg ReviewMessageReportsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	// Revokes every live session of a user, optionally keeping one (the caller's).
 	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
@@ -163,6 +189,7 @@ type Querier interface {
 	SetHandoverCode(ctx context.Context, arg SetHandoverCodeParams) (Handover, error)
 	SetHandoverCompleted(ctx context.Context, id uuid.UUID) (Handover, error)
 	SetHandoverHandedOver(ctx context.Context, id uuid.UUID) (Handover, error)
+	SetHandoverReminded(ctx context.Context, id uuid.UUID) error
 	SetLostFeedback(ctx context.Context, arg SetLostFeedbackParams) (Match, error)
 	// Claims set confirmed (ownership verified) or rejected (claim rejected).
 	SetMatchStatus(ctx context.Context, arg SetMatchStatusParams) (int64, error)
@@ -185,6 +212,7 @@ type Querier interface {
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (User, error)
 	UpsertMatch(ctx context.Context, arg UpsertMatchParams) (UpsertMatchRow, error)
+	UserStats(ctx context.Context) (UserStatsRow, error)
 	WaitingPaymeTx(ctx context.Context, paymentID uuid.UUID) (PaymeTransaction, error)
 }
 

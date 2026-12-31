@@ -216,6 +216,80 @@ func (q *Queries) MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatch
 	return err
 }
 
+const matchReportReasons = `-- name: MatchReportReasons :many
+SELECT reason, count(*)::int AS reports, COALESCE(avg(score), 0)::int AS avg_score
+FROM match_reports GROUP BY reason ORDER BY count(*) DESC
+`
+
+type MatchReportReasonsRow struct {
+	Reason   string `json:"reason"`
+	Reports  int32  `json:"reports"`
+	AvgScore int32  `json:"avg_score"`
+}
+
+func (q *Queries) MatchReportReasons(ctx context.Context) ([]MatchReportReasonsRow, error) {
+	rows, err := q.db.Query(ctx, matchReportReasons)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MatchReportReasonsRow{}
+	for rows.Next() {
+		var i MatchReportReasonsRow
+		if err := rows.Scan(&i.Reason, &i.Reports, &i.AvgScore); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const matchScoreBuckets = `-- name: MatchScoreBuckets :many
+SELECT (LEAST(score, 99) / 10 * 10)::int AS bucket,
+       count(*)::int AS suggestions,
+       count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+       count(*) FILTER (WHERE lost_feedback = 'reported' OR found_feedback = 'reported')::int AS reported
+FROM matches
+GROUP BY 1 ORDER BY 1
+`
+
+type MatchScoreBucketsRow struct {
+	Bucket      int32 `json:"bucket"`
+	Suggestions int32 `json:"suggestions"`
+	Confirmed   int32 `json:"confirmed"`
+	Reported    int32 `json:"reported"`
+}
+
+// Precision per score band for tuning MATCH_WEIGHTS: how many suggestions
+// were confirmed by an approved claim and how many were reported as wrong.
+func (q *Queries) MatchScoreBuckets(ctx context.Context) ([]MatchScoreBucketsRow, error) {
+	rows, err := q.db.Query(ctx, matchScoreBuckets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MatchScoreBucketsRow{}
+	for rows.Next() {
+		var i MatchScoreBucketsRow
+		if err := rows.Scan(
+			&i.Bucket,
+			&i.Suggestions,
+			&i.Confirmed,
+			&i.Reported,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const retryMatch = `-- name: RetryMatch :exec
 INSERT INTO match_queue (listing_id, enqueued_at, attempts) VALUES ($1, $2, $3)
 ON CONFLICT (listing_id) DO NOTHING

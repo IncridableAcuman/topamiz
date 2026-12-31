@@ -360,3 +360,17 @@ func isUnique(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
+
+// Stats counts accounts for the admin dashboard.
+type Stats struct {
+	Total     int `json:"total"`
+	New7d     int `json:"new_7d"`
+	Suspended int `json:"suspended"`
+	Blocked   int `json:"blocked"`
+	Staff     int `json:"staff"`
+}
+
+func (s *Service) Stats(ctx context.Context) (Stats, error) {
+	r, err := s.q.UserStats(ctx)
+	return Stats{Total: int(r.Total), New7d: int(r.New7d), Suspended: int(r.Suspended), Blocked: int(r.Blocked), Staff: int(r.Staff)}, err
+}

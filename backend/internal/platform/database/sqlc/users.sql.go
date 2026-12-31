@@ -491,3 +491,34 @@ func (q *Queries) UpdateUserStatus(ctx context.Context, arg UpdateUserStatusPara
 	)
 	return i, err
 }
+
+const userStats = `-- name: UserStats :one
+SELECT
+  count(*)::int                                                          AS total,
+  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int    AS new_7d,
+  count(*) FILTER (WHERE status = 'suspended')::int                      AS suspended,
+  count(*) FILTER (WHERE status = 'blocked')::int                        AS blocked,
+  count(*) FILTER (WHERE role IN ('moderator', 'admin'))::int            AS staff
+FROM users
+`
+
+type UserStatsRow struct {
+	Total     int32 `json:"total"`
+	New7d     int32 `json:"new_7d"`
+	Suspended int32 `json:"suspended"`
+	Blocked   int32 `json:"blocked"`
+	Staff     int32 `json:"staff"`
+}
+
+func (q *Queries) UserStats(ctx context.Context) (UserStatsRow, error) {
+	row := q.db.QueryRow(ctx, userStats)
+	var i UserStatsRow
+	err := row.Scan(
+		&i.Total,
+		&i.New7d,
+		&i.Suspended,
+		&i.Blocked,
+		&i.Staff,
+	)
+	return i, err
+}

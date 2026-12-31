@@ -615,3 +615,45 @@ func (s *Service) SetPairStatus(ctx context.Context, q *sqlc.Queries, lost, foun
 	_, err := q.SetMatchStatus(ctx, sqlc.SetMatchStatusParams{LostID: lost, FoundID: found, Status: status})
 	return err
 }
+
+// Quality shows how suggestions per score band turned out, so staff can tune
+// MATCH_WEIGHTS and the notify threshold with data.
+type Quality struct {
+	Buckets    []QualityBucket `json:"buckets"`
+	Reasons    []ReportReason  `json:"reasons"`
+	Weights    Weights         `json:"weights"`
+	MinScore   int             `json:"min_score"`   // suggestions below are not stored
+	EmailScore int             `json:"email_score"` // suggestions from here are emailed
+}
+
+type QualityBucket struct {
+	From        int `json:"from"`
+	Suggestions int `json:"suggestions"`
+	Confirmed   int `json:"confirmed"`
+	Reported    int `json:"reported"`
+}
+
+type ReportReason struct {
+	Reason   string `json:"reason"`
+	Reports  int    `json:"reports"`
+	AvgScore int    `json:"avg_score"`
+}
+
+func (s *Service) Quality(ctx context.Context) (Quality, error) {
+	bs, err := s.q.MatchScoreBuckets(ctx)
+	if err != nil {
+		return Quality{}, err
+	}
+	rs, err := s.q.MatchReportReasons(ctx)
+	if err != nil {
+		return Quality{}, err
+	}
+	out := Quality{Buckets: make([]QualityBucket, len(bs)), Reasons: make([]ReportReason, len(rs)), Weights: s.Config.Weights, MinScore: s.Config.MinScore, EmailScore: s.Config.EmailScore}
+	for i, b := range bs {
+		out.Buckets[i] = QualityBucket{From: int(b.Bucket), Suggestions: int(b.Suggestions), Confirmed: int(b.Confirmed), Reported: int(b.Reported)}
+	}
+	for i, r := range rs {
+		out.Reasons[i] = ReportReason{Reason: r.Reason, Reports: int(r.Reports), AvgScore: int(r.AvgScore)}
+	}
+	return out, nil
+}

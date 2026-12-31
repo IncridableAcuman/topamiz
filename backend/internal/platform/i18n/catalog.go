@@ -113,4 +113,8 @@ var catalog = map[string]entry{
 	"Kod noto'g'ri":            {"Неверный код", "Wrong code"},
 	"Kod 6 ta raqamdan iborat": {"Код состоит из 6 цифр", "The code has 6 digits"},
 	"Avval mukofotni hal qiling: egasi to'lasin yoki taklifni bekor qilsin, yoki bepul qaytaring": {"Сначала решите вопрос с вознаграждением: владелец оплачивает или отменяет предложение, либо вы возвращаете бесплатно", "Settle the reward first: the owner pays or withdraws the offer, or you return it for free"},
+	"O'z e'loningiz ustidan shikoyat qila olmaysiz":                                               {"Нельзя пожаловаться на собственное объявление", "You can't report your own listing"},
+	"E'lon olib tashlanmagan":                             {"Объявление не снято", "The listing hasn't been removed"},
+	"Shikoyat topilmadi":                                  {"Жалоба не найдена", "Report not found"},
+	"Suhbatni faqat nizo ochilgan arizada ko'rish mumkin": {"Переписку можно открыть только по заявке со спором", "The chat can only be opened for a disputed claim"},
 }

@@ -193,6 +193,25 @@ func (s *Service) Parties(ctx context.Context, id uuid.UUID) (Parties, error) {
 	return Parties{ID: c.ID, ListingID: c.ListingID, ListingTitle: rec.Title, ClaimantID: c.ClaimantID, FinderID: c.FinderID, Status: c.Status, LostListingID: c.LostListingID}, nil
 }
 
+// HasDispute reports whether a dispute was ever opened on the claim; staff
+// may read the claim's chat only then.
+func (s *Service) HasDispute(ctx context.Context, claimID uuid.UUID) (bool, error) {
+	return s.q.ClaimHasDispute(ctx, claimID)
+}
+
+// Stats counts the claim and dispute workload for the admin dashboard.
+type Stats struct {
+	OpenClaims   int `json:"open_claims"`
+	Approved     int `json:"approved"`
+	Flagged      int `json:"flagged"`
+	OpenDisputes int `json:"open_disputes"`
+}
+
+func (s *Service) Stats(ctx context.Context) (Stats, error) {
+	r, err := s.q.ClaimStats(ctx)
+	return Stats{OpenClaims: int(r.OpenClaims), Approved: int(r.Approved), Flagged: int(r.Flagged), OpenDisputes: int(r.OpenDisputes)}, err
+}
+
 func NewService(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now

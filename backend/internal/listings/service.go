@@ -90,8 +90,14 @@ type Deps struct {
 	Limits   ratelimit.Store
 	Secret   []byte // signs image URLs
 	Hook     ChangeHook
+	Notifier Notifier
 	Log      *slog.Logger
 	Now      func() time.Time
+}
+
+// Notifier tells owners about moderation decisions (notifications module).
+type Notifier interface {
+	Create(ctx context.Context, q *sqlc.Queries, userID uuid.UUID, kind string, data any) error
 }
 
 type Service struct {
@@ -105,6 +111,7 @@ type Service struct {
 	sign       signer
 	hook       ChangeHook
 	closedHook ClosedHook
+	notifier   Notifier
 	log        *slog.Logger
 	now        func() time.Time
 }
@@ -115,7 +122,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{
 		pool: d.Pool, q: sqlc.New(d.Pool), cat: d.Catalog, profiles: d.Profiles, store: d.Storage,
-		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), hook: d.Hook, log: d.Log, now: d.Now,
+		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), hook: d.Hook, notifier: d.Notifier, log: d.Log, now: d.Now,
 	}
 }
 
@@ -707,12 +714,22 @@ func (s *Service) render(ctx context.Context, viewer *auth.Principal, row sqlc.L
 // renderMany builds API views with two extra queries total (images and
 // owner profiles), not per listing.
 func (s *Service) renderMany(ctx context.Context, viewer *auth.Principal, rows []sqlc.Listing) ([]Listing, error) {
-	return s.renderAs(ctx, viewer, rows, false)
+	return s.renderAs(ctx, viewer, rows, viewPublic)
 }
 
-// renderAs with staff=true adds the owner-only fields (private details,
+// How much of a listing a view reveals.
+type viewMode int
+
+const (
+	viewPublic      viewMode = iota // owners see their own fields
+	viewInvestigate                 // audited dispute work: private details and hidden photos
+	viewModerate                    // moderators: photos and removal details, never private details
+)
+
+// renderAs with viewInvestigate adds the owner-only fields (private details,
 // hidden photos) for audited staff investigations; is_owner stays false.
-func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []sqlc.Listing, staff bool) ([]Listing, error) {
+func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []sqlc.Listing, mode viewMode) ([]Listing, error) {
+	staff := mode == viewInvestigate
 	out := make([]Listing, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -758,7 +775,7 @@ func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []s
 		}
 		// Photos of found documents and cards could be used to impersonate the
 		// owner or answer verification questions: only the finder sees them.
-		hide := !isOwner && !staff && r.Kind == KindFound && cat.Sensitive
+		hide := !isOwner && mode == viewPublic && r.Kind == KindFound && cat.Sensitive
 		for _, im := range byListing[r.ID] {
 			if hide {
 				l.ImagesHidden = true
@@ -769,6 +786,10 @@ func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []s
 		if isOwner || staff {
 			priv := r.PrivateDetails
 			l.Private, l.CloseReason, l.ClosedAt = &priv, r.CloseReason, r.ClosedAt
+		}
+		if isOwner || mode != viewPublic {
+			l.CloseReason, l.ClosedAt = r.CloseReason, r.ClosedAt
+			l.RemovedReason, l.RemovedNote, l.RemovedAt = r.RemovedReason, r.RemovedNote, r.RemovedAt
 		}
 		out = append(out, l)
 	}

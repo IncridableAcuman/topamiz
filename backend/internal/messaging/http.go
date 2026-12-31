@@ -40,6 +40,52 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(ratelimit.PerIP(h.limits, "handover-verify", 20, 15*time.Minute)).Post("/claims/{id}/handover/verify", h.verify)
 		r.Post("/claims/{id}/handover/confirm", h.confirm)
 	})
+
+	r.Group(func(r chi.Router) {
+		r.Use(h.authn.Required, auth.RequireRole(auth.RoleAdmin, auth.RoleModerator))
+		r.Get("/admin/message-reports", h.staffReports)
+		r.Get("/admin/message-reports/{id}", h.staffReport)
+		r.Post("/admin/message-reports/{id}/review", h.staffReview)
+		r.Get("/admin/claims/{id}/conversation", h.staffConversation)
+		r.Get("/admin/handovers/stalled", h.staffStalled)
+	})
+}
+
+func (h *Handler) staffReports(w http.ResponseWriter, r *http.Request) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	items, more, err := h.svc.StaffReports(r.Context(), r.URL.Query().Get("status"), page)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "page": max(page, 1), "has_more": more})
+}
+
+func (h *Handler) staffReport(w http.ResponseWriter, r *http.Request) {
+	run(w, r, ErrReportNotFound, nil, http.StatusOK, func(id uuid.UUID) (StaffReportDetail, error) { return h.svc.StaffReport(r.Context(), me(r), id) })
+}
+
+func (h *Handler) staffReview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Outcome string `json:"outcome"`
+		Note    string `json:"note"`
+	}
+	run(w, r, ErrReportNotFound, &in, http.StatusOK, func(id uuid.UUID) (StaffReportDetail, error) {
+		return h.svc.ReviewReport(r.Context(), me(r), id, in.Outcome, in.Note)
+	})
+}
+
+func (h *Handler) staffConversation(w http.ResponseWriter, r *http.Request) {
+	run(w, r, ErrNotFound, nil, http.StatusOK, func(id uuid.UUID) (StaffConversation, error) { return h.svc.StaffConversation(r.Context(), me(r), id) })
+}
+
+func (h *Handler) staffStalled(w http.ResponseWriter, r *http.Request) {
+	items, err := h.svc.StaffStalled(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func me(r *http.Request) auth.Principal { return auth.MustPrincipal(r.Context()) }

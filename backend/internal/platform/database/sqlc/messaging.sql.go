@@ -76,7 +76,7 @@ const createHandover = `-- name: CreateHandover :one
 INSERT INTO handovers (claim_id, owner_id, finder_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (claim_id) DO NOTHING
-RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 type CreateHandoverParams struct {
@@ -102,6 +102,7 @@ func (q *Queries) CreateHandover(ctx context.Context, arg CreateHandoverParams) 
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
@@ -202,7 +203,7 @@ func (q *Queries) GetConversationForUpdate(ctx context.Context, id uuid.UUID) (C
 }
 
 const getHandoverByClaim = `-- name: GetHandoverByClaim :one
-SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at FROM handovers WHERE claim_id = $1
+SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at FROM handovers WHERE claim_id = $1
 `
 
 func (q *Queries) GetHandoverByClaim(ctx context.Context, claimID uuid.UUID) (Handover, error) {
@@ -222,12 +223,13 @@ func (q *Queries) GetHandoverByClaim(ctx context.Context, claimID uuid.UUID) (Ha
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
 
 const getHandoverByClaimForUpdate = `-- name: GetHandoverByClaimForUpdate :one
-SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at FROM handovers WHERE claim_id = $1 FOR UPDATE
+SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at FROM handovers WHERE claim_id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetHandoverByClaimForUpdate(ctx context.Context, claimID uuid.UUID) (Handover, error) {
@@ -247,6 +249,7 @@ func (q *Queries) GetHandoverByClaimForUpdate(ctx context.Context, claimID uuid.
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
@@ -295,8 +298,29 @@ func (q *Queries) GetMessageByClientID(ctx context.Context, arg GetMessageByClie
 	return i, err
 }
 
+const getMessageReport = `-- name: GetMessageReport :one
+SELECT id, message_id, reporter_id, reason, note, status, created_at, reviewed_by, reviewed_at FROM message_reports WHERE id = $1
+`
+
+func (q *Queries) GetMessageReport(ctx context.Context, id uuid.UUID) (MessageReport, error) {
+	row := q.db.QueryRow(ctx, getMessageReport, id)
+	var i MessageReport
+	err := row.Scan(
+		&i.ID,
+		&i.MessageID,
+		&i.ReporterID,
+		&i.Reason,
+		&i.Note,
+		&i.Status,
+		&i.CreatedAt,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+	)
+	return i, err
+}
+
 const handoverFailedAttempt = `-- name: HandoverFailedAttempt :one
-UPDATE handovers SET failed_attempts = failed_attempts + 1 WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+UPDATE handovers SET failed_attempts = failed_attempts + 1 WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 func (q *Queries) HandoverFailedAttempt(ctx context.Context, id uuid.UUID) (Handover, error) {
@@ -316,8 +340,51 @@ func (q *Queries) HandoverFailedAttempt(ctx context.Context, id uuid.UUID) (Hand
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
+}
+
+const handoversToRemind = `-- name: HandoversToRemind :many
+SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at FROM handovers
+WHERE status = 'handed_over' AND reminded_at IS NULL AND handed_over_at < $1::timestamptz
+ORDER BY handed_over_at LIMIT 200
+FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) HandoversToRemind(ctx context.Context, before time.Time) ([]Handover, error) {
+	rows, err := q.db.Query(ctx, handoversToRemind, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Handover{}
+	for rows.Next() {
+		var i Handover
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClaimID,
+			&i.OwnerID,
+			&i.FinderID,
+			&i.Status,
+			&i.CodeEnc,
+			&i.CodeExpiresAt,
+			&i.FailedAttempts,
+			&i.HandedOverAt,
+			&i.CompletedAt,
+			&i.CancelledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RemindedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertMessage = `-- name: InsertMessage :one
@@ -390,6 +457,38 @@ func (q *Queries) LastMessages(ctx context.Context, ids []uuid.UUID) ([]Message,
 	return items, nil
 }
 
+const listAllMessages = `-- name: ListAllMessages :many
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages WHERE conversation_id = $1 ORDER BY id LIMIT 500
+`
+
+func (q *Queries) ListAllMessages(ctx context.Context, conversationID uuid.UUID) ([]Message, error) {
+	rows, err := q.db.Query(ctx, listAllMessages, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Message{}
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.SenderID,
+			&i.Kind,
+			&i.Body,
+			&i.ClientID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConversationsForUser = `-- name: ListConversationsForUser :many
 SELECT id, claim_id, listing_id, owner_id, finder_id, status, owner_read_id, finder_read_id, last_message_at, created_at, updated_at FROM conversations
 WHERE owner_id = $1 OR finder_id = $1
@@ -424,6 +523,72 @@ func (q *Queries) ListConversationsForUser(ctx context.Context, arg ListConversa
 			&i.LastMessageAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMessageReports = `-- name: ListMessageReports :many
+SELECT r.id, r.message_id, r.reporter_id, r.reason, r.note, r.status, r.created_at, r.reviewed_by, r.reviewed_at, m.conversation_id, m.sender_id, m.body, m.kind AS message_kind, m.created_at AS message_at
+FROM message_reports r JOIN messages m ON m.id = r.message_id
+WHERE r.status = $1
+ORDER BY r.created_at
+LIMIT $2 OFFSET $3
+`
+
+type ListMessageReportsParams struct {
+	Status string `json:"status"`
+	Lim    int32  `json:"lim"`
+	Off    int32  `json:"off"`
+}
+
+type ListMessageReportsRow struct {
+	ID             uuid.UUID  `json:"id"`
+	MessageID      int64      `json:"message_id"`
+	ReporterID     uuid.UUID  `json:"reporter_id"`
+	Reason         string     `json:"reason"`
+	Note           *string    `json:"note"`
+	Status         string     `json:"status"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ReviewedBy     *uuid.UUID `json:"reviewed_by"`
+	ReviewedAt     *time.Time `json:"reviewed_at"`
+	ConversationID uuid.UUID  `json:"conversation_id"`
+	SenderID       *uuid.UUID `json:"sender_id"`
+	Body           string     `json:"body"`
+	MessageKind    string     `json:"message_kind"`
+	MessageAt      time.Time  `json:"message_at"`
+}
+
+func (q *Queries) ListMessageReports(ctx context.Context, arg ListMessageReportsParams) ([]ListMessageReportsRow, error) {
+	rows, err := q.db.Query(ctx, listMessageReports, arg.Status, arg.Lim, arg.Off)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMessageReportsRow{}
+	for rows.Next() {
+		var i ListMessageReportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MessageID,
+			&i.ReporterID,
+			&i.Reason,
+			&i.Note,
+			&i.Status,
+			&i.CreatedAt,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.ConversationID,
+			&i.SenderID,
+			&i.Body,
+			&i.MessageKind,
+			&i.MessageAt,
 		); err != nil {
 			return nil, err
 		}
@@ -518,6 +683,45 @@ func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBefore
 	return items, nil
 }
 
+const listStalledHandovers = `-- name: ListStalledHandovers :many
+SELECT id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at FROM handovers WHERE status = 'handed_over' AND handed_over_at < $1::timestamptz ORDER BY handed_over_at LIMIT 100
+`
+
+func (q *Queries) ListStalledHandovers(ctx context.Context, before time.Time) ([]Handover, error) {
+	rows, err := q.db.Query(ctx, listStalledHandovers, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Handover{}
+	for rows.Next() {
+		var i Handover
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClaimID,
+			&i.OwnerID,
+			&i.FinderID,
+			&i.Status,
+			&i.CodeEnc,
+			&i.CodeExpiresAt,
+			&i.FailedAttempts,
+			&i.HandedOverAt,
+			&i.CompletedAt,
+			&i.CancelledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RemindedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markConversationRead = `-- name: MarkConversationRead :one
 UPDATE conversations c
 SET owner_read_id  = CASE WHEN c.owner_id  = $1 THEN GREATEST(c.owner_read_id,  LEAST($2::bigint, m.max_id)) ELSE c.owner_read_id END,
@@ -553,6 +757,98 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 	return i, err
 }
 
+const messagesAround = `-- name: MessagesAround :many
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM (
+  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages m1 WHERE m1.conversation_id = $1 AND m1.id <= $2 ORDER BY m1.id DESC LIMIT 11)
+  UNION ALL
+  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages m2 WHERE m2.conversation_id = $1 AND m2.id > $2 ORDER BY m2.id LIMIT 5)
+) w ORDER BY id
+`
+
+type MessagesAroundParams struct {
+	ConversationID uuid.UUID `json:"conversation_id"`
+	MessageID      int64     `json:"message_id"`
+}
+
+// Ten messages before the reported one, the message itself and five after.
+func (q *Queries) MessagesAround(ctx context.Context, arg MessagesAroundParams) ([]Message, error) {
+	rows, err := q.db.Query(ctx, messagesAround, arg.ConversationID, arg.MessageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Message{}
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.SenderID,
+			&i.Kind,
+			&i.Body,
+			&i.ClientID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const messagingStats = `-- name: MessagingStats :one
+SELECT
+  (SELECT count(*) FROM conversations)::int                                                     AS conversations,
+  (SELECT count(*) FROM messages WHERE kind = 'text' AND created_at > now() - interval '7 days')::int AS messages_7d,
+  (SELECT count(DISTINCT message_id) FROM message_reports WHERE status = 'open')::int           AS open_reports,
+  (SELECT count(*) FROM handovers WHERE status = 'completed')::int                              AS handovers_completed,
+  (SELECT count(*) FROM handovers WHERE status = 'handed_over' AND handed_over_at < now() - interval '48 hours')::int AS handovers_stalled
+`
+
+type MessagingStatsRow struct {
+	Conversations      int32 `json:"conversations"`
+	Messages7d         int32 `json:"messages_7d"`
+	OpenReports        int32 `json:"open_reports"`
+	HandoversCompleted int32 `json:"handovers_completed"`
+	HandoversStalled   int32 `json:"handovers_stalled"`
+}
+
+func (q *Queries) MessagingStats(ctx context.Context) (MessagingStatsRow, error) {
+	row := q.db.QueryRow(ctx, messagingStats)
+	var i MessagingStatsRow
+	err := row.Scan(
+		&i.Conversations,
+		&i.Messages7d,
+		&i.OpenReports,
+		&i.HandoversCompleted,
+		&i.HandoversStalled,
+	)
+	return i, err
+}
+
+const reviewMessageReports = `-- name: ReviewMessageReports :execrows
+UPDATE message_reports SET status = $1, reviewed_by = $2, reviewed_at = now()
+WHERE message_id = $3 AND status = 'open'
+`
+
+type ReviewMessageReportsParams struct {
+	Status     string     `json:"status"`
+	ReviewedBy *uuid.UUID `json:"reviewed_by"`
+	MessageID  int64      `json:"message_id"`
+}
+
+// Reviews every open report on the same message at once.
+func (q *Queries) ReviewMessageReports(ctx context.Context, arg ReviewMessageReportsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reviewMessageReports, arg.Status, arg.ReviewedBy, arg.MessageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setConversationStatus = `-- name: SetConversationStatus :exec
 UPDATE conversations SET status = $2 WHERE claim_id = $1
 `
@@ -568,7 +864,7 @@ func (q *Queries) SetConversationStatus(ctx context.Context, arg SetConversation
 }
 
 const setHandoverCancelled = `-- name: SetHandoverCancelled :one
-UPDATE handovers SET status = 'cancelled', cancelled_at = now(), code_enc = NULL WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+UPDATE handovers SET status = 'cancelled', cancelled_at = now(), code_enc = NULL WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 func (q *Queries) SetHandoverCancelled(ctx context.Context, id uuid.UUID) (Handover, error) {
@@ -588,6 +884,7 @@ func (q *Queries) SetHandoverCancelled(ctx context.Context, id uuid.UUID) (Hando
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
@@ -596,7 +893,7 @@ const setHandoverCode = `-- name: SetHandoverCode :one
 UPDATE handovers
 SET status = 'pending', code_enc = $2, code_expires_at = $3, failed_attempts = 0, cancelled_at = NULL
 WHERE id = $1
-RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 type SetHandoverCodeParams struct {
@@ -622,12 +919,13 @@ func (q *Queries) SetHandoverCode(ctx context.Context, arg SetHandoverCodeParams
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
 
 const setHandoverCompleted = `-- name: SetHandoverCompleted :one
-UPDATE handovers SET status = 'completed', completed_at = now() WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+UPDATE handovers SET status = 'completed', completed_at = now() WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 func (q *Queries) SetHandoverCompleted(ctx context.Context, id uuid.UUID) (Handover, error) {
@@ -647,12 +945,13 @@ func (q *Queries) SetHandoverCompleted(ctx context.Context, id uuid.UUID) (Hando
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
 }
 
 const setHandoverHandedOver = `-- name: SetHandoverHandedOver :one
-UPDATE handovers SET status = 'handed_over', handed_over_at = now(), code_enc = NULL WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at
+UPDATE handovers SET status = 'handed_over', handed_over_at = now(), code_enc = NULL WHERE id = $1 RETURNING id, claim_id, owner_id, finder_id, status, code_enc, code_expires_at, failed_attempts, handed_over_at, completed_at, cancelled_at, created_at, updated_at, reminded_at
 `
 
 func (q *Queries) SetHandoverHandedOver(ctx context.Context, id uuid.UUID) (Handover, error) {
@@ -672,8 +971,18 @@ func (q *Queries) SetHandoverHandedOver(ctx context.Context, id uuid.UUID) (Hand
 		&i.CancelledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RemindedAt,
 	)
 	return i, err
+}
+
+const setHandoverReminded = `-- name: SetHandoverReminded :exec
+UPDATE handovers SET reminded_at = now() WHERE id = $1
+`
+
+func (q *Queries) SetHandoverReminded(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setHandoverReminded, id)
+	return err
 }
 
 const touchConversation = `-- name: TouchConversation :exec

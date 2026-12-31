@@ -65,3 +65,12 @@ RETURNING *;
 
 -- name: GetUsersByIDs :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: UserStats :one
+SELECT
+  count(*)::int                                                          AS total,
+  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int    AS new_7d,
+  count(*) FILTER (WHERE status = 'suspended')::int                      AS suspended,
+  count(*) FILTER (WHERE status = 'blocked')::int                        AS blocked,
+  count(*) FILTER (WHERE role IN ('moderator', 'admin'))::int            AS staff
+FROM users;

@@ -42,7 +42,9 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Delete("/listings/{id}", h.delete)
 		r.With(ratelimit.PerIP(h.limits, "listing-images", 60, time.Hour)).Post("/listings/{id}/images", h.addImage)
 		r.Delete("/listings/{id}/images/{imageID}", h.deleteImage)
+		r.With(ratelimit.PerIP(h.limits, "listing-reports", 30, time.Hour)).Post("/listings/{id}/report", h.report)
 	})
+	h.staffRoutes(r)
 }
 
 type body struct {
@@ -56,6 +58,92 @@ type body struct {
 	Color          *string `json:"color"`
 	Brand          *string `json:"brand"`
 	PrivateDetails string  `json:"private_details"`
+}
+
+func (h *Handler) staffRoutes(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		r.Use(h.authn.Required, auth.RequireRole(auth.RoleAdmin, auth.RoleModerator))
+		r.Get("/admin/listings/reported", h.staffReported)
+		r.Get("/admin/listings/{id}", h.staffGet)
+		r.Post("/admin/listings/{id}/remove", h.staffRemove)
+		r.Post("/admin/listings/{id}/restore", h.staffRestore)
+		r.Post("/admin/listings/{id}/dismiss-reports", h.staffDismiss)
+	})
+}
+
+func (h *Handler) report(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+		Note   string `json:"note"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if err := h.svc.Report(r.Context(), auth.MustPrincipal(r.Context()), id, in.Reason, in.Note); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) staffReported(w http.ResponseWriter, r *http.Request) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	items, more, err := h.svc.StaffReported(r.Context(), r.URL.Query().Get("status"), page)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "page": max(page, 1), "has_more": more})
+}
+
+func (h *Handler) staffAction(w http.ResponseWriter, r *http.Request, f func(id uuid.UUID) (StaffListing, error)) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	out, err := f(id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) staffGet(w http.ResponseWriter, r *http.Request) {
+	h.staffAction(w, r, func(id uuid.UUID) (StaffListing, error) { return h.svc.StaffGet(r.Context(), id) })
+}
+
+func (h *Handler) staffRemove(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Reason string `json:"reason"`
+		Note   string `json:"note"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	h.staffAction(w, r, func(id uuid.UUID) (StaffListing, error) {
+		return h.svc.Remove(r.Context(), auth.MustPrincipal(r.Context()), id, in.Reason, in.Note)
+	})
+}
+
+func (h *Handler) staffRestore(w http.ResponseWriter, r *http.Request) {
+	h.staffAction(w, r, func(id uuid.UUID) (StaffListing, error) {
+		return h.svc.Restore(r.Context(), auth.MustPrincipal(r.Context()), id)
+	})
+}
+
+func (h *Handler) staffDismiss(w http.ResponseWriter, r *http.Request) {
+	h.staffAction(w, r, func(id uuid.UUID) (StaffListing, error) {
+		return h.svc.DismissReports(r.Context(), auth.MustPrincipal(r.Context()), id)
+	})
 }
 
 func (b body) input() Input {

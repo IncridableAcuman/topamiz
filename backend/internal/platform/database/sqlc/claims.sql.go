@@ -64,6 +64,44 @@ func (q *Queries) ClaimCountsForListings(ctx context.Context, ids []uuid.UUID) (
 	return items, nil
 }
 
+const claimHasDispute = `-- name: ClaimHasDispute :one
+SELECT EXISTS (SELECT 1 FROM disputes WHERE claim_id = $1)::bool
+`
+
+func (q *Queries) ClaimHasDispute(ctx context.Context, claimID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, claimHasDispute, claimID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const claimStats = `-- name: ClaimStats :one
+SELECT
+  (SELECT count(*) FROM claims WHERE status IN ('pending', 'info_requested'))::int        AS open_claims,
+  (SELECT count(*) FROM claims WHERE status = 'approved')::int                             AS approved,
+  (SELECT count(*) FROM claims WHERE cardinality(flags) > 0 AND status IN ('pending', 'info_requested'))::int AS flagged,
+  (SELECT count(*) FROM disputes WHERE status IN ('open', 'investigating'))::int           AS open_disputes
+`
+
+type ClaimStatsRow struct {
+	OpenClaims   int32 `json:"open_claims"`
+	Approved     int32 `json:"approved"`
+	Flagged      int32 `json:"flagged"`
+	OpenDisputes int32 `json:"open_disputes"`
+}
+
+func (q *Queries) ClaimStats(ctx context.Context) (ClaimStatsRow, error) {
+	row := q.db.QueryRow(ctx, claimStats)
+	var i ClaimStatsRow
+	err := row.Scan(
+		&i.OpenClaims,
+		&i.Approved,
+		&i.Flagged,
+		&i.OpenDisputes,
+	)
+	return i, err
+}
+
 const claimantHistory = `-- name: ClaimantHistory :one
 SELECT
     count(*) FILTER (WHERE created_at > $1)::int                          AS recent_claims,

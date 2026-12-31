@@ -52,7 +52,7 @@ func (q *Queries) AddListingImage(ctx context.Context, arg AddListingImageParams
 const closeListing = `-- name: CloseListing :one
 UPDATE listings SET status = 'closed', close_reason = $2, closed_at = now()
 WHERE id = $1 AND status = 'active' AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
 `
 
 type CloseListingParams struct {
@@ -84,6 +84,9 @@ func (q *Queries) CloseListing(ctx context.Context, arg CloseListingParams) (Lis
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
 	)
 	return i, err
 }
@@ -156,7 +159,7 @@ func (q *Queries) CountPublicListingsByRegion(ctx context.Context, arg CountPubl
 const createListing = `-- name: CreateListing :one
 INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, search_text)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
 `
 
 type CreateListingParams struct {
@@ -213,8 +216,37 @@ func (q *Queries) CreateListing(ctx context.Context, arg CreateListingParams) (L
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
 	)
 	return i, err
+}
+
+const createListingReport = `-- name: CreateListingReport :execrows
+INSERT INTO listing_reports (listing_id, reporter_id, reason, note)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (listing_id, reporter_id) DO NOTHING
+`
+
+type CreateListingReportParams struct {
+	ListingID  uuid.UUID `json:"listing_id"`
+	ReporterID uuid.UUID `json:"reporter_id"`
+	Reason     string    `json:"reason"`
+	Note       *string   `json:"note"`
+}
+
+func (q *Queries) CreateListingReport(ctx context.Context, arg CreateListingReportParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createListingReport,
+		arg.ListingID,
+		arg.ReporterID,
+		arg.Reason,
+		arg.Note,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteListingImage = `-- name: DeleteListingImage :one
@@ -244,7 +276,7 @@ func (q *Queries) DeleteListingImage(ctx context.Context, arg DeleteListingImage
 }
 
 const getListing = `-- name: GetListing :one
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = $1 AND deleted_at IS NULL
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at FROM listings WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetListing(ctx context.Context, id uuid.UUID) (Listing, error) {
@@ -271,6 +303,9 @@ func (q *Queries) GetListing(ctx context.Context, id uuid.UUID) (Listing, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
 	)
 	return i, err
 }
@@ -375,7 +410,7 @@ func (q *Queries) ListImagesForListings(ctx context.Context, ids []uuid.UUID) ([
 }
 
 const listListingsByIDs = `-- name: ListListingsByIDs :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at FROM listings WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 func (q *Queries) ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Listing, error) {
@@ -408,6 +443,9 @@ func (q *Queries) ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Lis
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SearchText,
+			&i.RemovedReason,
+			&i.RemovedNote,
+			&i.RemovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -420,7 +458,7 @@ func (q *Queries) ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Lis
 }
 
 const listListingsByIDsForStaff = `-- name: ListListingsByIDsForStaff :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = ANY($1::uuid[])
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at FROM listings WHERE id = ANY($1::uuid[])
 `
 
 // Investigations: deleted listings included.
@@ -454,6 +492,9 @@ func (q *Queries) ListListingsByIDsForStaff(ctx context.Context, ids []uuid.UUID
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SearchText,
+			&i.RemovedReason,
+			&i.RemovedNote,
+			&i.RemovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -573,7 +614,7 @@ func (q *Queries) ListOwnerListingIDs(ctx context.Context, ownerID uuid.UUID) ([
 }
 
 const listOwnerListings = `-- name: ListOwnerListings :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at FROM listings
 WHERE owner_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3
@@ -615,6 +656,9 @@ func (q *Queries) ListOwnerListings(ctx context.Context, arg ListOwnerListingsPa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SearchText,
+			&i.RemovedReason,
+			&i.RemovedNote,
+			&i.RemovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -627,7 +671,7 @@ func (q *Queries) ListOwnerListings(ctx context.Context, arg ListOwnerListingsPa
 }
 
 const listPublicListings = `-- name: ListPublicListings :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at FROM listings
 WHERE status = 'active' AND deleted_at IS NULL AND expires_at > now()
   AND ($1::text IS NULL OR kind = $1)
   AND ($2::smallint IS NULL OR category_id = $2)
@@ -703,6 +747,9 @@ func (q *Queries) ListPublicListings(ctx context.Context, arg ListPublicListings
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SearchText,
+			&i.RemovedReason,
+			&i.RemovedNote,
+			&i.RemovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -714,10 +761,173 @@ func (q *Queries) ListPublicListings(ctx context.Context, arg ListPublicListings
 	return items, nil
 }
 
+const listReportedListings = `-- name: ListReportedListings :many
+SELECT listing_id, count(*)::int AS reports, array_agg(DISTINCT reason)::text[] AS reasons,
+       min(created_at)::timestamptz AS first_at, max(created_at)::timestamptz AS last_at
+FROM listing_reports
+WHERE status = $1
+GROUP BY listing_id
+ORDER BY count(*) DESC, min(created_at)
+LIMIT $2 OFFSET $3
+`
+
+type ListReportedListingsParams struct {
+	Status string `json:"status"`
+	Lim    int32  `json:"lim"`
+	Off    int32  `json:"off"`
+}
+
+type ListReportedListingsRow struct {
+	ListingID uuid.UUID `json:"listing_id"`
+	Reports   int32     `json:"reports"`
+	Reasons   []string  `json:"reasons"`
+	FirstAt   time.Time `json:"first_at"`
+	LastAt    time.Time `json:"last_at"`
+}
+
+// Moderation queue: one row per listing with reports in the given status.
+func (q *Queries) ListReportedListings(ctx context.Context, arg ListReportedListingsParams) ([]ListReportedListingsRow, error) {
+	rows, err := q.db.Query(ctx, listReportedListings, arg.Status, arg.Lim, arg.Off)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReportedListingsRow{}
+	for rows.Next() {
+		var i ListReportedListingsRow
+		if err := rows.Scan(
+			&i.ListingID,
+			&i.Reports,
+			&i.Reasons,
+			&i.FirstAt,
+			&i.LastAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReportsForListing = `-- name: ListReportsForListing :many
+SELECT id, listing_id, reporter_id, reason, note, status, reviewed_by, reviewed_at, created_at FROM listing_reports WHERE listing_id = $1 ORDER BY created_at DESC
+`
+
+func (q *Queries) ListReportsForListing(ctx context.Context, listingID uuid.UUID) ([]ListingReport, error) {
+	rows, err := q.db.Query(ctx, listReportsForListing, listingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListingReport{}
+	for rows.Next() {
+		var i ListingReport
+		if err := rows.Scan(
+			&i.ID,
+			&i.ListingID,
+			&i.ReporterID,
+			&i.Reason,
+			&i.Note,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listingStats = `-- name: ListingStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'active' AND kind = 'lost' AND expires_at > now())::int  AS active_lost,
+  count(*) FILTER (WHERE status = 'active' AND kind = 'found' AND expires_at > now())::int AS active_found,
+  count(*) FILTER (WHERE status = 'closed' AND close_reason = 'returned')::int             AS returned,
+  count(*) FILTER (WHERE status = 'removed')::int                                          AS removed,
+  count(*) FILTER (WHERE created_at > now() - interval '7 days')::int                      AS new_7d,
+  (SELECT count(DISTINCT listing_id) FROM listing_reports WHERE listing_reports.status = 'open')::int AS reported
+FROM listings WHERE deleted_at IS NULL
+`
+
+type ListingStatsRow struct {
+	ActiveLost  int32 `json:"active_lost"`
+	ActiveFound int32 `json:"active_found"`
+	Returned    int32 `json:"returned"`
+	Removed     int32 `json:"removed"`
+	New7d       int32 `json:"new_7d"`
+	Reported    int32 `json:"reported"`
+}
+
+func (q *Queries) ListingStats(ctx context.Context) (ListingStatsRow, error) {
+	row := q.db.QueryRow(ctx, listingStats)
+	var i ListingStatsRow
+	err := row.Scan(
+		&i.ActiveLost,
+		&i.ActiveFound,
+		&i.Returned,
+		&i.Removed,
+		&i.New7d,
+		&i.Reported,
+	)
+	return i, err
+}
+
+const removeListing = `-- name: RemoveListing :one
+UPDATE listings
+SET status = 'removed', close_reason = NULL, removed_reason = $2, removed_note = $3, removed_at = now()
+WHERE id = $1 AND status <> 'removed' AND deleted_at IS NULL
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
+`
+
+type RemoveListingParams struct {
+	ID            uuid.UUID `json:"id"`
+	RemovedReason *string   `json:"removed_reason"`
+	RemovedNote   *string   `json:"removed_note"`
+}
+
+func (q *Queries) RemoveListing(ctx context.Context, arg RemoveListingParams) (Listing, error) {
+	row := q.db.QueryRow(ctx, removeListing, arg.ID, arg.RemovedReason, arg.RemovedNote)
+	var i Listing
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Kind,
+		&i.Status,
+		&i.CloseReason,
+		&i.Title,
+		&i.Description,
+		&i.CategoryID,
+		&i.RegionID,
+		&i.Place,
+		&i.OccurredOn,
+		&i.Color,
+		&i.Brand,
+		&i.PrivateDetails,
+		&i.ExpiresAt,
+		&i.ClosedAt,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
 const reopenListing = `-- name: ReopenListing :one
 UPDATE listings SET status = 'active', close_reason = NULL, closed_at = NULL, expires_at = $2
 WHERE id = $1 AND status IN ('active', 'closed') AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
 `
 
 type ReopenListingParams struct {
@@ -750,8 +960,68 @@ func (q *Queries) ReopenListing(ctx context.Context, arg ReopenListingParams) (L
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
 	)
 	return i, err
+}
+
+const restoreListing = `-- name: RestoreListing :one
+UPDATE listings
+SET status = 'active', removed_reason = NULL, removed_note = NULL, removed_at = NULL, closed_at = NULL
+WHERE id = $1 AND status = 'removed' AND deleted_at IS NULL
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
+`
+
+func (q *Queries) RestoreListing(ctx context.Context, id uuid.UUID) (Listing, error) {
+	row := q.db.QueryRow(ctx, restoreListing, id)
+	var i Listing
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Kind,
+		&i.Status,
+		&i.CloseReason,
+		&i.Title,
+		&i.Description,
+		&i.CategoryID,
+		&i.RegionID,
+		&i.Place,
+		&i.OccurredOn,
+		&i.Color,
+		&i.Brand,
+		&i.PrivateDetails,
+		&i.ExpiresAt,
+		&i.ClosedAt,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
+	)
+	return i, err
+}
+
+const reviewListingReports = `-- name: ReviewListingReports :execrows
+UPDATE listing_reports SET status = $1, reviewed_by = $2, reviewed_at = now()
+WHERE listing_id = $3 AND status = 'open'
+`
+
+type ReviewListingReportsParams struct {
+	Status     string     `json:"status"`
+	ReviewedBy *uuid.UUID `json:"reviewed_by"`
+	ListingID  uuid.UUID  `json:"listing_id"`
+}
+
+func (q *Queries) ReviewListingReports(ctx context.Context, arg ReviewListingReportsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reviewListingReports, arg.Status, arg.ReviewedBy, arg.ListingID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const softDeleteListing = `-- name: SoftDeleteListing :execrows
@@ -771,7 +1041,7 @@ UPDATE listings
 SET title = $2, description = $3, category_id = $4, region_id = $5, place = $6,
     occurred_on = $7, color = $8, brand = $9, private_details = $10, search_text = $11
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text, removed_reason, removed_note, removed_at
 `
 
 type UpdateListingParams struct {
@@ -824,6 +1094,9 @@ func (q *Queries) UpdateListing(ctx context.Context, arg UpdateListingParams) (L
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SearchText,
+		&i.RemovedReason,
+		&i.RemovedNote,
+		&i.RemovedAt,
 	)
 	return i, err
 }

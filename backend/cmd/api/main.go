@@ -137,6 +137,11 @@ func run() error {
 		} else if n > 0 {
 			log.Info("claims expired", "count", n)
 		}
+		if n, err := application.Messaging.RemindStalled(ctx); err != nil {
+			log.Warn("handover reminders failed", "err", err)
+		} else if n > 0 {
+			log.Info("handover reminders sent", "count", n)
+		}
 	})
 
 	srv := &http.Server{

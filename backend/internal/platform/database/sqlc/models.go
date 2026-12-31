@@ -117,6 +117,7 @@ type Handover struct {
 	CancelledAt    *time.Time `json:"cancelled_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	RemindedAt     *time.Time `json:"reminded_at"`
 }
 
 type Listing struct {
@@ -140,6 +141,9 @@ type Listing struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	SearchText     string     `json:"search_text"`
+	RemovedReason  *string    `json:"removed_reason"`
+	RemovedNote    *string    `json:"removed_note"`
+	RemovedAt      *time.Time `json:"removed_at"`
 }
 
 type ListingImage struct {
@@ -158,6 +162,18 @@ type ListingQuestion struct {
 	Position  int16     `json:"position"`
 	Question  string    `json:"question"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type ListingReport struct {
+	ID         uuid.UUID  `json:"id"`
+	ListingID  uuid.UUID  `json:"listing_id"`
+	ReporterID uuid.UUID  `json:"reporter_id"`
+	Reason     string     `json:"reason"`
+	Note       *string    `json:"note"`
+	Status     string     `json:"status"`
+	ReviewedBy *uuid.UUID `json:"reviewed_by"`
+	ReviewedAt *time.Time `json:"reviewed_at"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 type Match struct {
@@ -202,13 +218,15 @@ type Message struct {
 }
 
 type MessageReport struct {
-	ID         uuid.UUID `json:"id"`
-	MessageID  int64     `json:"message_id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	Reason     string    `json:"reason"`
-	Note       *string   `json:"note"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	MessageID  int64      `json:"message_id"`
+	ReporterID uuid.UUID  `json:"reporter_id"`
+	Reason     string     `json:"reason"`
+	Note       *string    `json:"note"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ReviewedBy *uuid.UUID `json:"reviewed_by"`
+	ReviewedAt *time.Time `json:"reviewed_at"`
 }
 
 type Notification struct {

@@ -20,5 +20,7 @@ var (
 	ErrCodeLocked       = httpx.NewError(http.StatusConflict, "handover_code_locked", "Juda ko'p noto'g'ri urinish. Egasi yangi kod olishi kerak")
 	ErrWrongCode        = httpx.NewError(http.StatusUnprocessableEntity, "handover_wrong_code", "Kod noto'g'ri")
 	ErrRewardUnsettled  = httpx.NewError(http.StatusConflict, "handover_reward_unsettled", "Avval mukofotni hal qiling: egasi to'lasin yoki taklifni bekor qilsin, yoki bepul qaytaring")
+	ErrReportNotFound   = httpx.NewError(http.StatusNotFound, "report_not_found", "Shikoyat topilmadi")
+	ErrNoDispute        = httpx.NewError(http.StatusForbidden, "chat_needs_dispute", "Suhbatni faqat nizo ochilgan arizada ko'rish mumkin")
 	ErrTooManyCodes     = httpx.NewError(http.StatusTooManyRequests, "rate_limited", "Juda ko'p so'rov. Birozdan keyin qayta urinib ko'ring.")
 )

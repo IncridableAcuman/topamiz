@@ -39,6 +39,63 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 	return err
 }
 
+const listAuditLogs = `-- name: ListAuditLogs :many
+SELECT id, actor_id, action, target_type, target_id, ip, user_agent, metadata, created_at FROM audit_logs
+WHERE ($1::text IS NULL OR action LIKE $1 || '%')
+  AND ($2::uuid IS NULL OR actor_id = $2)
+  AND ($3::text IS NULL OR target_type = $3)
+  AND ($4::text IS NULL OR target_id = $4)
+  AND ($5::bigint IS NULL OR id < $5)
+ORDER BY id DESC
+LIMIT $6
+`
+
+type ListAuditLogsParams struct {
+	Action     *string    `json:"action"`
+	ActorID    *uuid.UUID `json:"actor_id"`
+	TargetType *string    `json:"target_type"`
+	TargetID   *string    `json:"target_id"`
+	BeforeID   *int64     `json:"before_id"`
+	Lim        int32      `json:"lim"`
+}
+
+func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]AuditLog, error) {
+	rows, err := q.db.Query(ctx, listAuditLogs,
+		arg.Action,
+		arg.ActorID,
+		arg.TargetType,
+		arg.TargetID,
+		arg.BeforeID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AuditLog{}
+	for rows.Next() {
+		var i AuditLog
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Ip,
+			&i.UserAgent,
+			&i.Metadata,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditLogsForTarget = `-- name: ListAuditLogsForTarget :many
 SELECT id, actor_id, action, target_type, target_id, ip, user_agent, metadata, created_at FROM audit_logs
 WHERE target_type = $1 AND target_id = $2

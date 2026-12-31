@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/topamiz/topamiz/backend/internal/admin"
 	"github.com/topamiz/topamiz/backend/internal/catalog"
 	"github.com/topamiz/topamiz/backend/internal/claims"
 	"github.com/topamiz/topamiz/backend/internal/identity"
@@ -73,7 +74,7 @@ type App struct {
 	Rewards  *rewards.Service
 	// Realtime delivers WebSocket events; Run it in the background.
 	Realtime  *realtime.Hub
-	Messaging *messaging.Service
+	Messaging *messaging.Service // RemindStalled runs hourly
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -94,7 +95,7 @@ func New(d Deps) *App {
 	matchQueue := matching.NewQueue()
 	listingsSvc := listings.NewService(listings.Deps{
 		Pool: d.Pool, Catalog: catalogSvc, Profiles: usersSvc, Storage: d.Storage, Audit: rec,
-		Limits: d.Limits, Secret: d.MediaSecret, Hook: matchQueue, Log: d.Log,
+		Limits: d.Limits, Secret: d.MediaSecret, Hook: matchQueue, Notifier: notificationsSvc, Log: d.Log,
 	})
 	listingsH := listings.NewHandler(listingsSvc, authn, d.Limits)
 	matchCfg := d.Matching
@@ -177,6 +178,10 @@ func New(d Deps) *App {
 		notifications.NewHandler(notificationsSvc, authn).Routes(r)
 		messaging.NewHandler(messagingSvc, authn, d.Limits).Routes(r)
 		realtimeH.Routes(r)
+		admin.NewHandler(admin.Deps{
+			Pool: d.Pool, Audit: rec, Users: usersSvc, Listings: listingsSvc, Claims: claimsSvc,
+			Rewards: rewardsSvc, Messaging: messagingSvc, Matching: matchingSvc,
+		}, authn).Routes(r)
 	})
 	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc,
 		Realtime: hub, Messaging: messagingSvc}

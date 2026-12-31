@@ -59,3 +59,17 @@ SELECT * FROM matches WHERE lost_id = $1 AND found_id = $2;
 -- name: SetMatchStatus :execrows
 -- Claims set confirmed (ownership verified) or rejected (claim rejected).
 UPDATE matches SET status = $3, updated_at = now() WHERE lost_id = $1 AND found_id = $2;
+
+-- name: MatchScoreBuckets :many
+-- Precision per score band for tuning MATCH_WEIGHTS: how many suggestions
+-- were confirmed by an approved claim and how many were reported as wrong.
+SELECT (LEAST(score, 99) / 10 * 10)::int AS bucket,
+       count(*)::int AS suggestions,
+       count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+       count(*) FILTER (WHERE lost_feedback = 'reported' OR found_feedback = 'reported')::int AS reported
+FROM matches
+GROUP BY 1 ORDER BY 1;
+
+-- name: MatchReportReasons :many
+SELECT reason, count(*)::int AS reports, COALESCE(avg(score), 0)::int AS avg_score
+FROM match_reports GROUP BY reason ORDER BY count(*) DESC;
