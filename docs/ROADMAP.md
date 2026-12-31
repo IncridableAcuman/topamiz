@@ -8,8 +8,8 @@
 | Phase 3 | Qidiruv va matching engine (tushuntiriladigan ball), bildirishnomalar | ✅ Bajarildi |
 | Phase 4 | Claims va egalikni tasdiqlash, dispute | ✅ Bajarildi |
 | Phase 5 | Mukofot kelishuvi va to'lov: Payme sandbox, 10% komissiya, refund, karta raqami himoyasi | ✅ Bajarildi (sandbox) |
-| Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | ⏳ Keyingi |
-| Phase 7 | Admin panel va moderatsiya | |
+| Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | ✅ Bajarildi |
+| Phase 7 | Admin panel va moderatsiya | ⏳ Keyingi |
 | Phase 8 | Production readiness | |
 
 MVP tamoyili: avval e'lon → qidiruv → moslik → egalik tasdig'i → chat → qaytarish zanjiri;
@@ -33,14 +33,14 @@ to'lov majburiy emas (D3).
 - Tumanlar va aniq nuqta (lat/lng) — hozir masofa viloyat markazlari bo'yicha. Joyni xaritada
   belgilash: Leaflet + OSM tasdiqlandi (DECISIONS D8), Phase 5 bilan birga yoki alohida.
 - ~~`confirmed` moslik holati~~ — Phase 4 da: ariza tasdiqlanganda o'rnatiladi.
-- Bildirishnomalar real vaqtda (WebSocket) — Phase 6; hozir 60 soniyada polling.
+- ~~Bildirishnomalar real vaqtda (WebSocket)~~ — Phase 6 da bajarildi.
 - Og'irliklarni `match_reports` asosida sozlash uchun admin hisobot — Phase 7.
 - Rasm o'xshashligi (ixtiyoriy yordamchi omil, asosiy emas) — keyinroq.
 - Kirill o'zbekcha va lotin imlo xatolariga chidamlilik (fonetik moslash) — keyinroq.
 
 ## Phase 4 dan qolganlar
 
-- Tasdiqlangandan keyin: yopiq chat va topshirish kodi — Phase 6 (ariza sahifasida "keyingi qadam" matni).
+- ~~Tasdiqlangandan keyin: yopiq chat va topshirish kodi~~ — Phase 6 da bajarildi.
 - E'lonning `private_details` maydonini ham shifrlash (hozir faqat ariza javoblari va dalil shifrlangan) —
   alohida migratsiya va kalit aylantirish bilan, Phase 8 dan oldin (DECISIONS T16).
 - Shifrlash kalitini aylantirish (key rotation) — format versiya baytiga ega, aylantirish vositasi Phase 8 da.
@@ -59,4 +59,15 @@ to'lov majburiy emas (D3).
 - Minimal komissiya qarori (kutilayotgan qarorlar jadvalida).
 - Leaflet + OSM xarita (D8) — hali amalga oshirilmagan; Phase 6 bilan yoki alohida.
 - To'lov va mukofot email xabarnomalari — hozir faqat ilova ichida.
-- Karta/telefon himoyasi (D7) chatga ham qo'llanadi — Phase 6.
+- ~~Karta/telefon himoyasi (D7) chatga ham qo'llanadi~~ — Phase 6 da bajarildi.
+
+## Phase 6 dan qolganlar
+
+- Xabar shikoyatlarini ko'rib chiqish, nizo bo'yicha chatni moderator ko'rishi (audit bilan) — Phase 7 (jadval va API tayyor).
+- Ega tasdiqlamay qolgan topshirish (`handed_over` uzoq turib qolsa): eslatma va moderatorga eskalatsiya — Phase 7.
+- Chatda rasm/fayl yuborish — keyinroq (private S3 va imzolangan havola bilan).
+- Xabarlar uchun email/push xabarnoma (oflayn foydalanuvchiga) — hozir faqat ilova ichida.
+- Payout'ni topshirish yakunlanishiga bog'lash — payout modeli tasdiqlangach (D6).
+- Chatda Telegram/email kabi boshqa kontaktlar — PO qarori kutilmoqda (DECISIONS, kutilayotgan qarorlar).
+- Chat tarixini saqlash muddati — PO qarori kutilmoqda.
+- Yozayotganini ko'rsatish (typing) va onlayn holati — ixtiyoriy, keyinroq.

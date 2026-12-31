@@ -3,8 +3,8 @@
 ## Umumiy ko'rinish
 
 ```
-Brauzer (React SPA) ──HTTPS/JSON──► Go API (Chi) ──► PostgreSQL
-                     ◄──WebSocket── (Phase 6)    ├─► Redis (cache, rate limit, sessiyalar)
+Brauzer (React SPA) ──HTTPS/JSON──► Go API (Chi) ──► PostgreSQL (LISTEN/NOTIFY → WebSocket)
+                     ◄──WebSocket──              ├─► Redis (cache, rate limit, sessiyalar)
                                                  └─► S3 (dev'da SeaweedFS) — rasmlar
 ```
 
@@ -38,13 +38,15 @@ internal/
     i18n/             Accept-Language → uz/ru/en; xato xabarlari tarjimasi (katalog testi har
                       bir xabar tarjima qilinganini AST orqali tekshiradi)
     audit/            append-only audit_logs writer
+    realtime/         WebSocket hub, pg_notify orqali hodisalar, qisqa muddatli ticket
     validate/         field validation (xabarlar i18n orqali tarjima qilinadi)
   identity/           register, login, refresh rotation, sessions, verify, reset
   users/              /me profile + avatar + locale, public profile, admin user control
   catalog/            kategoriyalar va viloyatlar (uz/ru/en nomlar, xotirada kesh)
   listings/           yo'qolgan/topilgan e'lonlar, rasmlar, imzolangan rasm havolalari
-  search/ matching/ claims/ rewards/ payments/ transactions/ messaging/
-  notifications/ reviews/ moderation/ analytics/      ← keyingi bosqichlarda
+  matching/ claims/ rewards/ payments/ notifications/
+  messaging/          yopiq chat va topshirish kodi (Phase 6)
+  reviews/ moderation/ analytics/      ← keyingi bosqichlarda
 ```
 
 ### Qoidalar
@@ -165,10 +167,52 @@ to'lov: POST /claims/{id}/reward/payments ──▶ Payme checkout ──▶ Pay
   va +998/operator kodli telefonlar e'lon, ariza, izoh va nizo matnlarida 422 bilan rad etiladi; maxfiy javoblarda
   faqat karta (IMEI kabi raqamlar ruxsat).
 
+## Yopiq chat va topshirish (Phase 6, `internal/messaging`)
+
+```
+ariza tasdiqlandi ──hook──▶ conversations (open) + tizim xabari "chat.opened"
+   ega ⇄ topuvchi: matn xabarlari (karta/telefon rad etiladi) ──▶ o'qilganlik belgisi
+ega: kod oladi (6 raqam, 72 soat) ──▶ uchrashuvda aytadi ──▶ topuvchi kiritadi (handed_over)
+   ──▶ ega "Buyumni oldim" (completed) ──▶ e'lonlar "returned" bilan yopiladi
+tasdiq bekor qilindi (nizo) ──hook──▶ chat yopiladi (faqat o'qish), topshirish cancelled
+```
+
+- Claims modul `DecisionHook` ni bir nechta modulga beradi (`AddDecisionHook`): `ClaimApproved`, `ClaimReversed`,
+  `DisputeOpened/Closed` — rewards va messaging shu orqali tinglaydi, claims jadvaliga tegmaydi.
+- Suhbatni faqat ikki tomon ko'radi (boshqalarga 404); javobda boshqa tomon faqat ommaviy profil sifatida
+  (kontakt yo'q). Xabar 1–2000 belgi, `contactguard` karta/telefonni rad etadi (422, D7), 20/daqiqa va 400/kun.
+  `client_id` takroriy yuborishni idempotent qiladi. Tizim xabarlari (`kind = system`) kalit sifatida saqlanadi,
+  UI tarjima qiladi; ular o'qilmaganlar soniga kirmaydi.
+- O'qilganlik: har tomonning `*_read_id` belgisi faqat oldinga va oxirgi xabardan oshmaydi. Bildirishnoma `message.new`
+  faqat o'qilmagan xabarlar seriyasining birinchisiga (spam bo'lmasligi uchun).
+- Shikoyat: faqat ikkinchi tomonning matn xabariga, bittadan; `message_reports` + audit. Ko'rib chiqish UI — Phase 7.
+- Topshirish kodi `secretbox` bilan shifrlanadi (additional data = handover ID), faqat egaga ko'rsatiladi; 5 xato →
+  bloklanadi, egasiga xabar boradi, yangi kod urinishlarni tiklaydi (kuniga 10 ta kod). Kelishilgan-u to'lanmagan yoki
+  muhokamadagi mukofot bo'lsa topshirish bloklanadi (`handover_reward_unsettled`) — topuvchini himoya qiladi.
+  Har qadam audit qilinadi (`handover.code_issued/code_failed/handed_over/completed/cancelled`).
+
+## Real vaqt (`platform/realtime`)
+
+```
+tx: ... + pg_notify('topamiz_events', {to, type, data}) ──commit──▶ har API nusxasidagi LISTEN ulanishi
+   ──▶ Hub ──▶ shu foydalanuvchining WebSocket'lari ──▶ brauzer so'rovlarni qayta oladi (REST)
+```
+
+- Hodisa tranzaksiya ichida yoziladi: rollback bo'lsa hech narsa yuborilmaydi, commit bo'lsa barcha nusxalarga yetadi
+  (Redis pub/sub shart emas). Hodisa faqat ishora (`message.new {conversation_id, message_id}`) — matn yoki maxfiy
+  ma'lumot yo'q; ma'lumot REST orqali kirish huquqi qayta tekshirilib olinadi.
+- Ulanish: `POST /realtime/ticket` (Bearer) → 30 soniyalik HMAC ticket → `GET /realtime?ticket=`. JWT URL'ga tushmaydi.
+  Origin CORS ro'yxati bo'yicha, sessiya ulanishda va har 2 daqiqada tekshiriladi (logout/blok → 1008), ping 25 s,
+  foydalanuvchiga 8 ta ulanish, sekin mijoz uziladi. LISTEN uzilsa backoff bilan qayta ulanadi va mijozlarga `resync`.
+- WebSocket yo'li 30 soniyalik so'rov timeout'idan tashqarida; server read/write deadline'lari hijack'dan oldin tozalanadi.
+- Frontend: `useRealtime` (RootLayout) qayta ulanishda eksponensial backoff, `resync` da hamma narsani qayta oladi;
+  ulanish bor paytda bildirishnoma va o'qilmagan xabar polling'i to'xtaydi.
+
 ## Bildirishnomalar (`internal/notifications`)
 
-- `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`, `reward.*`, `payment.*`.
-- UI 60 soniyada `unread-count` ni so'raydi; WebSocket Phase 6 da.
+- `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`, `reward.*`, `payment.*`,
+  `message.new`, `handover.*`.
+- Yangi bildirishnoma o'sha tranzaksiyada `notification.new` hodisasini yuboradi; polling (60 s) faqat ulanish yo'qda.
 
 ## Tillar
 
