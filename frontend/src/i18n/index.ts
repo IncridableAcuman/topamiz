@@ -1,7 +1,5 @@
 import i18n from 'i18next'
 import { initReactI18next, useTranslation } from 'react-i18next'
-import en from './locales/en'
-import ru from './locales/ru'
 import uz from './locales/uz'
 
 export const LANGUAGES = [
@@ -34,8 +32,23 @@ export function detectLanguage(): Language {
   return 'uz'
 }
 
+// Uzbek is the default and the fallback, so it ships in the main bundle;
+// Russian and English load on demand (≈ 150 kB less JavaScript up front).
+const loaders: Record<Exclude<Language, 'uz'>, () => Promise<{ default: object }>> = {
+  ru: () => import('./locales/ru'),
+  en: () => import('./locales/en'),
+}
+
+/** Loads a language's strings once; resolves immediately for Uzbek or when already loaded. */
+export async function loadLanguage(lng: string): Promise<void> {
+  if (!isLanguage(lng) || lng === 'uz' || i18n.hasResourceBundle(lng, 'translation')) return
+  const mod = await loaders[lng]()
+  i18n.addResourceBundle(lng, 'translation', mod.default, true, true)
+  if (i18n.language === lng) syncDocument(lng)
+}
+
 void i18n.use(initReactI18next).init({
-  resources: { uz: { translation: uz }, ru: { translation: ru }, en: { translation: en } },
+  resources: { uz: { translation: uz } },
   lng: detectLanguage(),
   fallbackLng: 'uz',
   supportedLngs: ['uz', 'ru', 'en'],
@@ -60,13 +73,18 @@ export function currentLanguage(): Language {
 }
 
 /** Switches the UI language and remembers the choice. */
-export function setLanguage(lng: Language) {
+export async function setLanguage(lng: Language) {
+  try {
+    await loadLanguage(lng)
+  } catch {
+    return // offline or a failed chunk: keep the current language
+  }
   try {
     localStorage.setItem(STORAGE_KEY, lng)
   } catch {
     // ignore
   }
-  return i18n.changeLanguage(lng)
+  await i18n.changeLanguage(lng)
 }
 
 export function useLanguage() {

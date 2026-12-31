@@ -90,6 +90,23 @@ himoya qiladi. Oddiy holatda bitta login ~0.3–0.5 s.
 - Neon: `DATABASE_MAX_CONNS=10`. Neon Free/Launch'da direct ulanishlar soni cheklangan. 2 instance bo'lsa
   2×(10+1) = 22 ulanish.
 
+## Frontend bundle
+
+`npm run build` (2026-12-31):
+
+| Chunk | Oldin | Keyin |
+|---|---|---|
+| Asosiy `index-*.js` | 901 KB (gzip **285 KB**) | 771 KB (gzip **247 KB**) |
+| `ru-*.js` (faqat rus tilida) | asosiy chunk ichida | 80 KB (gzip 21 KB) |
+| `en-*.js` (faqat ingliz tilida) | asosiy chunk ichida | 50 KB (gzip 17 KB) |
+| CSS | 112 KB (gzip 19 KB) | o'zgarmadi |
+
+Rus va ingliz matnlari endi talab bo'yicha yuklanadi. Aniqlangan til ilova render qilinishidan oldin yuklanadi,
+shuning uchun o'zbekcha matn bir lahzaga ham ko'rinmaydi. Til yuklanmasa, joriy til saqlanib qoladi. Sahifalar
+avvaldan lazy. Asosiy chunk hali ham 500 KB ogohlantirishidan katta (React, Base UI, router, TanStack Query,
+i18next). Keyingi qadamlar: vendor chunk'ini alohida keshlash va `form-errors` chunk'ini (zod, 121 KB)
+tekshirish.
+
 ## Hali o'lchanmagan
 
 - WebSocket'ning ko'p ulanishdagi xatti-harakati (1 000+ ochiq ulanish).

@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
-import i18n from '@/i18n'
+import i18n, { loadLanguage } from '@/i18n'
 
-// Existing assertions are written against the Uzbek copy.
+// Existing assertions are written against the Uzbek copy. Every language is
+// loaded up front so tests can switch synchronously.
+await Promise.all([loadLanguage('ru'), loadLanguage('en')])
 void i18n.changeLanguage('uz')
 
 afterEach(async () => {
