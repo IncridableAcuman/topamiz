@@ -33,3 +33,17 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   if (status === 'authenticated') return <Navigate to={safeNext(params.get('next'))} replace />
   return children
 }
+
+/** Moderators and admins only; others see a 403 message (the API enforces it too). */
+export function RequireStaff({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const user = useAuthStore((s) => s.user)
+  if (user && user.role !== 'moderator' && user.role !== 'admin') {
+    return (
+      <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
+        <p className="text-lg font-semibold">{t('staff.forbidden')}</p>
+      </section>
+    )
+  }
+  return <RequireAuth>{children}</RequireAuth>
+}

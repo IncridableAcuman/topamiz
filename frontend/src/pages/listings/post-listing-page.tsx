@@ -8,6 +8,9 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { SubmitButton } from '@/components/forms/submit-button'
 import { DetailsFields, PrivateField } from '@/components/listings/listing-fields'
+import { QuestionsEditor } from '@/components/claims/questions-editor'
+import { cleanQuestions } from '@/features/claims/types'
+import { setQuestions } from '@/features/claims/hooks'
 import { PhotoPicker, type PhotoItem } from '@/components/listings/photo-picker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -77,6 +80,7 @@ function Wizard({ initialKind }: { initialKind: ListingKind | null }) {
     },
   })
   const kind = useWatch({ control: form.control, name: 'kind' })
+  const [questions, setQuestionList] = useState<string[]>([])
 
   // Free preview blobs when leaving the page.
   const photosRef = useRef(photos)
@@ -110,7 +114,15 @@ function Wizard({ initialKind }: { initialKind: ListingKind | null }) {
       setFormError(msg)
       return
     }
-    // The listing exists now; photos are best-effort, one by one, with progress.
+    // The listing exists now; questions and photos are best-effort.
+    const qs = cleanQuestions(questions)
+    if (listing.kind === 'found' && qs.length) {
+      try {
+        await setQuestions(listing.id, qs)
+      } catch (err) {
+        toast.error((err as Error).message)
+      }
+    }
     if (photos.length) {
       setProgress({ done: 0, total: photos.length })
       for (const [i, p] of photos.entries()) {
@@ -204,7 +216,19 @@ function Wizard({ initialKind }: { initialKind: ListingKind | null }) {
             </fieldset>
           )}
           {step === 1 && <DetailsFields form={form} />}
-          {step === 2 && <PrivateField form={form} />}
+          {step === 2 && (
+            <>
+              <PrivateField form={form} />
+              {kind === 'found' && (
+                <div className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
+                  <p className="font-semibold">{t('claims.setupTitle')}</p>
+                  <p className="mb-3 mt-1 text-sm text-muted-foreground">{t('claims.setupLead')}</p>
+                  <QuestionsEditor value={questions} onChange={setQuestionList} max={5} placeholder={t('claims.setupPlaceholder')} idPrefix="wizard-q" />
+                  <p className="mt-3 text-xs text-muted-foreground">{t('claims.setupHint')}</p>
+                </div>
+              )}
+            </>
+          )}
           {step === 3 && (
             <div>
               <p className="mb-3 font-semibold">

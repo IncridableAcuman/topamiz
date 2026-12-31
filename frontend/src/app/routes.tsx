@@ -1,11 +1,16 @@
 import type { RouteObject } from 'react-router'
 import { RootLayout } from '@/components/layout/root-layout'
-import { GuestOnly, RequireAuth } from '@/features/auth/guards'
+import { GuestOnly, RequireAuth, RequireStaff } from '@/features/auth/guards'
 import { HomePage } from '@/pages/home/home-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 import {
   AccountLayout,
   BrowsePage,
+  ClaimDetailPage,
+  ClaimFormPage,
+  DisputeDetailPage,
+  DisputesPage,
+  MyClaimsPage,
   EditListingPage,
   ListingDetailPage,
   MatchDetailPage,
@@ -25,6 +30,10 @@ export const routes: RouteObject[] = [
       { path: 'listings/:id', element: <ListingDetailPage /> },
       { path: 'listings/:id/edit', element: <RequireAuth><EditListingPage /></RequireAuth> },
       { path: 'matches/:id', element: <RequireAuth><MatchDetailPage /></RequireAuth> },
+      { path: 'listings/:id/claim', element: <RequireAuth><ClaimFormPage /></RequireAuth> },
+      { path: 'claims/:id', element: <RequireAuth><ClaimDetailPage /></RequireAuth> },
+      { path: 'admin/disputes', element: <RequireStaff><DisputesPage /></RequireStaff> },
+      { path: 'admin/disputes/:id', element: <RequireStaff><DisputeDetailPage /></RequireStaff> },
 
       { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'register', element: <GuestOnly><RegisterPage /></GuestOnly> },
@@ -40,6 +49,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <ProfilePage /> },
           { path: 'listings', element: <MyListingsPage /> },
           { path: 'matches', element: <MyMatchesPage /> },
+          { path: 'claims', element: <MyClaimsPage /> },
           { path: 'security', element: <SecurityPage /> },
         ],
       },

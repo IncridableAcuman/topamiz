@@ -59,6 +59,26 @@ export function makeMatch(over: Record<string, unknown> = {}) {
   }
 }
 
+export function makeClaim(over: Record<string, unknown> = {}) {
+  return {
+    id: 'c1', status: 'pending', role: 'finder',
+    listing: makeListing({ id: 'f1', kind: 'found', title: 'Samsung S23 topildi', is_owner: true, private_details: 'Orqasida yulduzcha stiker' }),
+    lost_listing: makeListing({ id: 'l1', title: 'Qora Samsung telefon' }),
+    claimant: { id: 'u3', display_name: 'Ali V.', avatar_url: null, email_verified: true, phone_verified: false, member_since: '2026-12-29T00:00:00Z' },
+    questions: [
+      { position: 0, round: 0, question: 'G‘ilof qanday rangda?', answer: 'Ko‘k silikon', asked_at: '2026-12-30T10:00:00Z', answered_at: '2026-12-30T10:00:00Z' },
+    ],
+    proof: 'Orqasida yulduzcha stiker bor, ekran fonida mushuk.',
+    flags: ['new_account'], match_id: 'm1', match_score: 82,
+    decision_reason: null, decision_note: null, decided_at: null, expires_at: '2027-01-13T10:00:00Z',
+    events: [{ kind: 'submitted', actor_role: 'claimant', data: {}, created_at: '2026-12-30T10:00:00Z' }],
+    disputes: [],
+    can: { approve: true, reject: true, ask: true, answer: false, cancel: false, dispute: false },
+    created_at: '2026-12-30T10:00:00Z', updated_at: '2026-12-30T10:00:00Z',
+    ...over,
+  }
+}
+
 export const page = (items: unknown[], has_more = false, p = 1) => ({ items, page: p, has_more })
 
 export const authResponse = (token = 'access-1', user = ME) => ({ access_token: token, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00Z', user })
@@ -93,6 +113,9 @@ export function mockApi(routes: Record<string, Handler> = {}) {
 // Secondary panels most tests don't care about: empty unless overridden.
 function fallback(key: string): Handler | undefined {
   if (/^GET \/api\/v1\/listings\/[^/]+\/(similar|matches)$/.test(key)) return () => json(200, { items: [] })
+  if (/^GET \/api\/v1\/listings\/[^/]+\/claim-eligibility$/.test(key)) return () => json(200, { can_claim: true, questions: [], lost_listings: [] })
+  if (/^GET \/api\/v1\/listings\/[^/]+\/questions$/.test(key)) return () => json(200, { questions: [] })
+  if (/^GET \/api\/v1\/listings\/[^/]+\/claims$/.test(key)) return () => json(200, { items: [] })
   if (key === 'GET /api/v1/me/notifications/unread-count') return () => json(200, { unread: 0 })
   if (key === 'GET /api/v1/listings/stats/regions') return () => json(200, { items: [] })
   return undefined

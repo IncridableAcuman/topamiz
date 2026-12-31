@@ -8,6 +8,7 @@ import { KindBadge } from '@/components/listings/kind-badge'
 import { ListingOwnerActions } from '@/components/listings/listing-actions'
 import { StatusBadge } from '@/components/listings/status-badge'
 import { ListingMatches, SimilarListings } from '@/components/matching/listing-matches'
+import { ClaimCta, ListingClaimsPanel } from '@/components/claims/listing-claims'
 import { displayStatus } from '@/features/listings/status'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -142,10 +143,16 @@ function ListingView({ listing }: { listing: Listing }) {
           ) : (
             status === 'active' && (
               <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
-                <Button size="lg" className="h-11 w-full" disabled>
-                  {t(lost ? 'listings.detail.ctaLost' : 'listings.detail.ctaFound')}
-                </Button>
-                <p className="mt-3 text-center text-xs text-muted-foreground">{t('listings.detail.ctaSoon')}</p>
+                {lost ? (
+                  <>
+                    <Link to="/post?kind=found" className={buttonVariants({ size: 'lg', className: 'h-11 w-full' })}>
+                      {t('listings.detail.ctaLost')}
+                    </Link>
+                    <p className="mt-3 text-center text-xs text-muted-foreground">{t('claims.ctaLostHint')}</p>
+                  </>
+                ) : (
+                  <ClaimCta listing={listing} />
+                )}
               </div>
             )
           )}
@@ -183,6 +190,7 @@ function ListingView({ listing }: { listing: Listing }) {
           </ul>
         </aside>
       </div>
+      {listing.is_owner && listing.kind === 'found' && <ListingClaimsPanel listing={listing} />}
       {listing.is_owner ? <ListingMatches listing={listing} /> : <SimilarListings listing={listing} />}
     </section>
   )

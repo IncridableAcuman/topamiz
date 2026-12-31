@@ -143,10 +143,24 @@ function MatchView({ match: m }: { match: Match }) {
         </section>
         <aside className="h-fit rounded-2xl border border-dashed bg-muted/30 p-5">
           <ShieldQuestion className="size-6 text-primary" aria-hidden />
-          <Button className="mt-3 w-full" disabled>
-            {t('matching.claimSoon')}
-          </Button>
-          <p className="mt-3 text-sm text-muted-foreground">{t(m.side === 'lost' ? 'matching.claimHintLost' : 'matching.claimHintFound')}</p>
+          {m.side === 'lost' ? (
+            m.confirmed ? (
+              <p className="mt-3 text-sm text-found">{t('matching.confirmedHint')}</p>
+            ) : (
+              <>
+                <Link
+                  to={`/listings/${m.other.id}/claim?lost=${m.listing.id}`}
+                  className={cn(buttonVariants(), 'mt-3 w-full', (!otherLive || m.feedback) && 'pointer-events-none opacity-50')}
+                  aria-disabled={!otherLive || !!m.feedback}
+                >
+                  {t('claims.claimFromMatch')}
+                </Link>
+                <p className="mt-3 text-sm text-muted-foreground">{t('claims.ctaHint')}</p>
+              </>
+            )
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">{t('claims.claimFromMatchFound')}</p>
+          )}
         </aside>
       </div>
       <ReportDialog matchId={m.id} open={reporting} onOpenChange={setReporting} />

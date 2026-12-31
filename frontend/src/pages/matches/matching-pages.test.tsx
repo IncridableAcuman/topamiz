@@ -22,9 +22,9 @@ describe('Match detail', () => {
     expect(await screen.findByText('Toshkent shahri — Xorazm viloyati, taxminan 95 km')).toBeInTheDocument()
     expect(screen.getByText('Sanalar yaqin: 1 kun farq')).toBeInTheDocument()
     expect(screen.getByText('Bir tomonda tavsif yo‘q')).toBeInTheDocument()
-    // Both listings side by side; claiming waits for Phase 4.
+    // Both listings side by side; the owner can claim the found item from here.
     expect(screen.getByText('Samsung S23 topildi')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Egalikni tasdiqlash/ })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Egalik arizasini yuborish' })).toHaveAttribute('href', '/listings/f1/claim?lost=l1')
   })
 
   it('shows confirmed matches distinctly', async () => {

@@ -54,13 +54,13 @@ describe('BrowsePage', () => {
 })
 
 describe('ListingDetailPage', () => {
-  it('shows public details without owner-only data, and a disabled claim button', async () => {
+  it('shows public details without owner-only data; guests are sent to sign in to claim', async () => {
     mockApi({ 'GET /api/v1/listings/l1': () => json(200, makeListing({ kind: 'found' })) })
     renderApp('/listings/l1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Qora Samsung telefon' })).toBeInTheDocument()
     expect(screen.getByText('Chilonzor metro')).toBeInTheDocument()
     expect(screen.getByText('Vali A.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Bu meniki' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Bu meniki' })).toHaveAttribute('href', `/login?next=${encodeURIComponent('/listings/l1/claim')}`)
     expect(screen.queryByText(/Maxfiy tasdiqlash/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Tahrirlash/ })).not.toBeInTheDocument()
   })

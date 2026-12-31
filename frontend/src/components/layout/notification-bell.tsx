@@ -9,6 +9,22 @@ import { useLanguage } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+type ClaimData = { claim_id: string; listing_title: string }
+const isClaim = (n: AppNotification): n is AppNotification & { data: ClaimData } => n.kind.startsWith('claim.') || n.kind.startsWith('dispute.')
+const CLAIM_TEXT = {
+  'claim.new': 'notifications.claimNew',
+  'claim.info_requested': 'notifications.claimInfo',
+  'claim.answered': 'notifications.claimAnswered',
+  'claim.approved': 'notifications.claimApproved',
+  'claim.rejected': 'notifications.claimRejected',
+  'claim.cancelled': 'notifications.claimCancelled',
+  'claim.expired': 'notifications.claimExpired',
+  'dispute.opened': 'notifications.disputeOpened',
+  'dispute.resolved': 'notifications.disputeResolved',
+} as const satisfies Record<string, string>
+type ClaimKind = keyof typeof CLAIM_TEXT
+const CLAIM_TEXT_BY: Record<string, (typeof CLAIM_TEXT)[ClaimKind] | undefined> = CLAIM_TEXT
+
 const isMatch = (n: AppNotification): n is AppNotification & { data: MatchNotificationData } => n.kind === 'match.new'
 
 export function NotificationBell() {
@@ -24,6 +40,7 @@ export function NotificationBell() {
   function openItem(n: AppNotification) {
     if (!n.read) markRead.mutate([n.id])
     if (isMatch(n)) navigate(`/matches/${n.data.match_id}`)
+    else if (isClaim(n)) navigate(`/claims/${n.data.claim_id}`)
   }
 
   return (
@@ -66,7 +83,9 @@ export function NotificationBell() {
                   <span className={cn('line-clamp-2 text-sm', !n.read && 'font-medium')}>
                     {isMatch(n)
                       ? t(n.data.other_kind === 'found' ? 'notifications.matchLost' : 'notifications.matchFound', { listing: n.data.listing_title, other: n.data.other_title })
-                      : t('notifications.generic')}
+                      : isClaim(n) && CLAIM_TEXT_BY[n.kind]
+                        ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title })
+                        : t('notifications.generic')}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     {isMatch(n) && <>{t('matching.score', { score: n.data.score })} · </>}
