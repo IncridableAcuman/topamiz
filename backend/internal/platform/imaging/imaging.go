@@ -37,7 +37,32 @@ type Options struct {
 // Normalize reads at most opts.MaxBytes from r, verifies the content is a
 // JPEG/PNG/WebP image (by magic bytes, not the client's Content-Type),
 // scales it down and returns metadata-free JPEG bytes.
+// Variant is one output size.
+type Variant struct {
+	MaxSide int
+	Quality int
+}
+
+// Output is an encoded JPEG with its final dimensions.
+type Output struct {
+	Data          []byte
+	Width, Height int
+}
+
+// Normalize validates an upload and re-encodes it as a single JPEG (see Process).
 func Normalize(r io.Reader, opts Options) ([]byte, error) {
+	out, err := Process(r, opts, []Variant{{MaxSide: opts.MaxSide, Quality: opts.Quality}})
+	if err != nil {
+		return nil, err
+	}
+	return out[0].Data, nil
+}
+
+// Process validates an upload (size, real type sniffed from bytes, pixel
+// limits), decodes it once and renders each variant: scaled to fit, rotated
+// upright per EXIF orientation, flattened on white and re-encoded as JPEG.
+// Re-encoding drops all metadata, including GPS location.
+func Process(r io.Reader, opts Options, variants []Variant) ([]Output, error) {
 	data, err := io.ReadAll(io.LimitReader(r, opts.MaxBytes+1))
 	if err != nil {
 		return nil, err
@@ -59,20 +84,25 @@ func Normalize(r io.Reader, opts Options) ([]byte, error) {
 	if err != nil {
 		return nil, ErrUnsupported
 	}
+	o := exifOrientation(data)
 
-	dst := scaleToFit(src, opts.MaxSide)
-	var buf bytes.Buffer
-	w := bufio.NewWriter(&buf)
-	if err := jpeg.Encode(w, dst, &jpeg.Options{Quality: opts.Quality}); err != nil {
-		return nil, err
+	out := make([]Output, 0, len(variants))
+	for _, v := range variants {
+		img := orient(scaleToFit(src, v.MaxSide), o)
+		var buf bytes.Buffer
+		w := bufio.NewWriter(&buf)
+		if err := jpeg.Encode(w, img, &jpeg.Options{Quality: v.Quality}); err != nil {
+			return nil, err
+		}
+		if err := w.Flush(); err != nil {
+			return nil, err
+		}
+		out = append(out, Output{Data: buf.Bytes(), Width: img.Bounds().Dx(), Height: img.Bounds().Dy()})
 	}
-	if err := w.Flush(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return out, nil
 }
 
-func scaleToFit(src image.Image, maxSide int) image.Image {
+func scaleToFit(src image.Image, maxSide int) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if w <= maxSide && h <= maxSide {
@@ -89,7 +119,7 @@ func scaleToFit(src image.Image, maxSide int) image.Image {
 	return flatten(src, max(w, 1), max(h, 1))
 }
 
-func flatten(src image.Image, w, h int) image.Image {
+func flatten(src image.Image, w, h int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)

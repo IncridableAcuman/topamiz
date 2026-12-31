@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 )
 
 // Error is the uniform API error. Message is safe to show to end users;
@@ -25,9 +27,9 @@ func NewError(status int, code, msg string) *Error {
 }
 
 var (
-	ErrNotFound         = NewError(http.StatusNotFound, "not_found", "Resource not found")
-	ErrMethodNotAllowed = NewError(http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
-	ErrInternal         = NewError(http.StatusInternalServerError, "internal_error", "Something went wrong")
+	ErrNotFound         = NewError(http.StatusNotFound, "not_found", "Topilmadi")
+	ErrMethodNotAllowed = NewError(http.StatusMethodNotAllowed, "method_not_allowed", "Bu usul qo'llab-quvvatlanmaydi")
+	ErrInternal         = NewError(http.StatusInternalServerError, "internal_error", "Nimadir xato ketdi. Keyinroq urinib ko'ring")
 )
 
 type errorEnvelope struct {
@@ -51,7 +53,23 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "unhandled error", "err", err, "path", r.URL.Path)
 		apiErr = ErrInternal
 	}
-	JSON(w, apiErr.Status, errorEnvelope{Error: apiErr, RequestID: RequestIDFrom(r.Context())})
+	JSON(w, apiErr.Status, errorEnvelope{Error: localize(apiErr, i18n.From(r.Context())), RequestID: RequestIDFrom(r.Context())})
+}
+
+// localize returns a translated copy; shared error values are never mutated.
+func localize(e *Error, l i18n.Lang) *Error {
+	if l == i18n.UZ {
+		return e
+	}
+	out := *e
+	out.Message = i18n.T(l, e.Message)
+	if len(e.Fields) > 0 {
+		out.Fields = make(map[string]string, len(e.Fields))
+		for k, v := range e.Fields {
+			out.Fields[k] = i18n.T(l, v)
+		}
+	}
+	return &out
 }
 
 func NotFound(w http.ResponseWriter, r *http.Request) { WriteError(w, r, ErrNotFound) }

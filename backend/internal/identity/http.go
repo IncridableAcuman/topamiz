@@ -10,6 +10,7 @@ import (
 
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
 	"github.com/topamiz/topamiz/backend/internal/users"
 )
@@ -90,7 +91,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 	if t == nil {
 		// Email already registered: the owner got an email; no session.
-		httpx.JSON(w, http.StatusAccepted, messageResponse{"Ushbu email bo'yicha ko'rsatmalarni emailingizga yubordik"})
+		httpx.JSON(w, http.StatusAccepted, messageResponse{i18n.TC(r.Context(), "Ushbu email bo'yicha ko'rsatmalarni emailingizga yubordik")})
 		return
 	}
 	h.writeTokensStatus(w, http.StatusCreated, t)
@@ -159,7 +160,7 @@ func (h *Handler) resendVerification(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusAccepted, messageResponse{"Tasdiqlash havolasi qayta yuborildi"})
+	httpx.JSON(w, http.StatusAccepted, messageResponse{i18n.TC(r.Context(), "Tasdiqlash havolasi qayta yuborildi")})
 }
 
 func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +175,7 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusAccepted, messageResponse{"Agar bu email ro'yxatdan o'tgan bo'lsa, parolni tiklash havolasi yuborildi"})
+	httpx.JSON(w, http.StatusAccepted, messageResponse{i18n.TC(r.Context(), "Agar bu email ro'yxatdan o'tgan bo'lsa, parolni tiklash havolasi yuborildi")})
 }
 
 func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {

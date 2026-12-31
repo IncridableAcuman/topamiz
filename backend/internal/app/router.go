@@ -18,6 +18,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/health"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
 	"github.com/topamiz/topamiz/backend/internal/platform/password"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
@@ -72,6 +73,7 @@ func New(d Deps) *App {
 		r.Use(middleware.RealIP)
 	}
 	r.Use(httpx.ClientMeta)
+	r.Use(i18n.Middleware)
 	r.Use(httpx.Logger(d.Log))
 	r.Use(httpx.Recoverer(d.Log))
 	r.Use(httpx.SecureHeaders)
