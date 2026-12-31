@@ -211,3 +211,29 @@ func TestProductionRequiresTLSAndHTTPS(t *testing.T) {
 		t.Fatalf("want TLS and https errors, got %v", err)
 	}
 }
+
+func TestProductionRenderNeonConfig(t *testing.T) {
+	m := map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
+		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
+		"JWT_SECRET":   strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "BOOTSTRAP_ADMIN_EMAILS": "boss@topamiz.uz",
+		"PUBLIC_DIR": "/app/public", "TRUST_PROXY": "true"}
+	cfg, err := Load(env(m))
+	if err != nil {
+		t.Fatalf("render config rejected: %v", err)
+	}
+	if len(cfg.BootstrapAdmins) != 1 || cfg.PublicDir != "/app/public" || cfg.ProxyHops != 1 {
+		t.Fatalf("cfg %+v", cfg.BootstrapAdmins)
+	}
+	// Neon's pooled endpoint cannot carry LISTEN/NOTIFY.
+	m["DATABASE_URL"] = "postgresql://u:p@ep-quiet-sky-123456-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "pooler") {
+		t.Fatalf("pooler accepted: %v", err)
+	}
+	m["DATABASE_URL"] = "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require"
+	m["S3_USE_SSL"] = "false"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "S3_USE_SSL") {
+		t.Fatalf("plain S3 accepted: %v", err)
+	}
+}

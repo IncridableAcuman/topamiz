@@ -341,6 +341,17 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		if strings.Contains(cfg.Database.URL, "sslmode=disable") {
 			l.errs = append(l.errs, errors.New("DATABASE_URL: TLS is required in production (sslmode=require or verify-full)"))
 		}
+		if !strings.Contains(cfg.Database.URL, "sslmode=") {
+			l.errs = append(l.errs, errors.New("DATABASE_URL: set sslmode=require (or verify-full) in production"))
+		}
+		// Realtime uses LISTEN/NOTIFY, which a transaction-mode pooler (Neon's
+		// "-pooler" host, PgBouncer) does not carry: use the direct endpoint.
+		if strings.Contains(cfg.Database.URL, "-pooler.") {
+			l.errs = append(l.errs, errors.New("DATABASE_URL: use the direct (non-pooler) endpoint; realtime needs LISTEN/NOTIFY"))
+		}
+		if !cfg.S3.UseSSL {
+			l.errs = append(l.errs, errors.New("S3_USE_SSL: must be true in production"))
+		}
 		for _, o := range cfg.CORS.AllowedOrigins {
 			if o == "*" {
 				l.errs = append(l.errs, errors.New("CORS_ALLOWED_ORIGINS: wildcard is not allowed in production"))

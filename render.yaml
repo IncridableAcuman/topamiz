@@ -1,0 +1,100 @@
+# Render Blueprint for TOPAMIZ — https://render.com/docs/blueprint-spec
+# One Docker web service serves the web app, the API and the WebSocket from
+# https://topamiz.onrender.com. Data lives in Neon Postgres (DATABASE_URL);
+# rate limits and lockouts use the Render Key Value instance below.
+# Values marked "sync: false" are secrets: Render asks for them when the
+# Blueprint is first applied. Never put them in this file. See docs/DEPLOYMENT.md.
+
+services:
+  - type: web
+    name: topamiz                      # → https://topamiz.onrender.com (if the name is free)
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: ohio                       # same AWS region as the Neon project (us-east-2)
+    plan: starter                      # free instances sleep: realtime and hourly jobs stop
+    healthCheckPath: /readyz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: HTTP_ADDR
+        value: ":8080"
+      - key: PORT
+        value: "8080"
+      - key: LOG_LEVEL
+        value: info
+      - key: LOG_FORMAT
+        value: json
+      - key: APP_BASE_URL
+        value: https://topamiz.onrender.com
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://topamiz.onrender.com
+      - key: PUBLIC_DIR
+        value: /app/public
+      # Render's proxy appends the client IP as the last X-Forwarded-For entry.
+      - key: TRUST_PROXY
+        value: "true"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      # Becomes admin once this address verifies its email (audited).
+      - key: BOOTSTRAP_ADMIN_EMAILS
+        value: abdusharipovizzat03@gmail.com
+
+      # Neon: the DIRECT connection string (host without "-pooler"), sslmode=require.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_MAX_CONNS
+        value: "10"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: topamiz-redis
+          property: connectionString
+
+      - key: JWT_SECRET
+        generateValue: true
+      # openssl rand -base64 32 — keep an offline copy: without it encrypted
+      # verification data is unrecoverable. Never let Render generate it.
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+
+      # S3-compatible object storage for photos (e.g. Cloudflare R2, Backblaze B2).
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_USE_SSL
+        value: "true"
+
+      # Transactional email (port 587, STARTTLS).
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+
+      # Real-money processing stays off until the Payme contract and a legal
+      # payout model are approved (DECISIONS D4–D6). "live" is refused.
+      - key: PAYMENTS_MODE
+        value: disabled
+
+  - type: keyvalue
+    name: topamiz-redis
+    region: ohio
+    plan: free                         # counters only; losing them resets rate limits
+    maxmemoryPolicy: volatile-lru
+    ipAllowList: []                    # reachable only from Render services in this account

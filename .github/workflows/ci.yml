@@ -116,3 +116,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t topamiz-api:ci ./backend
+      # The image Render deploys (render.yaml): web app + API in one.
+      - run: docker build -t topamiz:ci .
