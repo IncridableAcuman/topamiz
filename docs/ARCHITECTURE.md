@@ -5,7 +5,7 @@
 ```
 Brauzer (React SPA) ──HTTPS/JSON──► Go API (Chi) ──► PostgreSQL
                      ◄──WebSocket── (Phase 6)    ├─► Redis (cache, rate limit, sessiyalar)
-                                                 └─► S3 (MinIO dev'da) — rasmlar
+                                                 └─► S3 (dev'da SeaweedFS) — rasmlar
 ```
 
 **Modulli monolit**: bitta Go binary, ichida mustaqil biznes modullari. Har modul

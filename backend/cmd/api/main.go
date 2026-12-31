@@ -10,13 +10,20 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/topamiz/topamiz/backend/internal/app"
+	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/platform/cache"
 	"github.com/topamiz/topamiz/backend/internal/platform/config"
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
 	"github.com/topamiz/topamiz/backend/internal/platform/health"
 	"github.com/topamiz/topamiz/backend/internal/platform/logger"
+	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
+	"github.com/topamiz/topamiz/backend/internal/platform/password"
+	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/storage"
+	"github.com/topamiz/topamiz/backend/internal/platform/token"
 )
 
 // version is set at build time: -ldflags "-X main.version=..."
@@ -56,19 +63,44 @@ func run() error {
 	}
 	defer rdb.Close()
 
-	handler := app.NewRouter(app.Deps{
+	store, err := storage.NewS3(ctx, cfg.S3)
+	if err != nil {
+		return err
+	}
+
+	application := app.New(app.Deps{
 		Log:            log,
 		Version:        version,
 		AllowedOrigins: cfg.CORS.AllowedOrigins,
+		TrustProxy:     cfg.TrustProxy,
 		Checkers: []health.Checker{
 			health.CheckFunc{N: "postgres", F: pool.Ping},
 			health.CheckFunc{N: "redis", F: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }},
+			health.CheckFunc{N: "storage", F: store.Ping},
 		},
+		Pool:    pool,
+		Limits:  ratelimit.NewRedisStore(rdb),
+		Storage: store,
+		Mailer: mailer.NewSMTP(mailer.SMTPConfig{
+			Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From,
+		}),
+		Hasher: password.NewHasher(password.Params{
+			Memory: cfg.Auth.Argon2Memory, Iterations: cfg.Auth.Argon2Time, Parallelism: cfg.Auth.Argon2Threads, SaltLength: 16, KeyLength: 32,
+		}),
+		Issuer:   token.NewIssuer(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL),
+		Identity: identity.DefaultConfig(cfg.AppBaseURL, cfg.Auth.RefreshTTL, cfg.Auth.SessionMaxAge),
+		Cookie:   identity.CookieConfig{Secure: cfg.Auth.CookieSecure, Domain: cfg.Auth.CookieDomain},
+	})
+
+	go runEvery(ctx, time.Hour, func() {
+		if err := application.Identity.CleanupExpired(ctx); err != nil {
+			log.Warn("auth cleanup failed", "err", err)
+		}
 	})
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Addr,
-		Handler:           handler,
+		Handler:           application.Handler,
 		ReadTimeout:       cfg.HTTP.ReadTimeout,
 		ReadHeaderTimeout: cfg.HTTP.ReadTimeout,
 		WriteTimeout:      cfg.HTTP.WriteTimeout,
@@ -99,4 +131,18 @@ func run() error {
 	}
 	log.Info("shutdown complete")
 	return nil
+}
+
+// runEvery calls f immediately and then every interval until ctx is done.
+func runEvery(ctx context.Context, interval time.Duration, f func()) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		f()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

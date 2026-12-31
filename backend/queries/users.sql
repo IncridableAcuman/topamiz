@@ -1,6 +1,8 @@
 -- name: CreateUser :one
+-- Returns no row when the email is taken (no aborted transaction on conflict).
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
+ON CONFLICT (email) DO NOTHING
 RETURNING *;
 
 -- name: GetUserByID :one

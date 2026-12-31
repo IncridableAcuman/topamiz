@@ -8,20 +8,31 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/topamiz/topamiz/backend/internal/platform/health"
+	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
+	"github.com/topamiz/topamiz/backend/internal/platform/password"
+	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/storage"
+	"github.com/topamiz/topamiz/backend/internal/platform/token"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	h := NewRouter(Deps{
+	h := New(Deps{
+		Issuer:         token.NewIssuer([]byte("0123456789abcdef0123456789abcdef"), "topamiz", time.Minute),
+		Hasher:         password.NewHasher(password.TestParams),
+		Limits:         ratelimit.NewMemoryStore(),
+		Storage:        storage.NewMemory(),
+		Mailer:         &mailer.Capture{},
 		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version:        "test",
 		AllowedOrigins: []string{"http://localhost:5173"},
 		Checkers: []health.Checker{
 			health.CheckFunc{N: "postgres", F: func(context.Context) error { return nil }},
 		},
-	})
+	}).Handler
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv

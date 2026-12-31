@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -11,6 +11,13 @@ servers:
 tags:
   - name: system
     description: Health and platform metadata
+  - name: auth
+    description: Registration, login, sessions, email verification, password recovery
+  - name: users
+    description: Own profile and public profiles
+  - name: admin
+    description: User administration (moderator/admin)
+security: []
 paths:
   /healthz:
     get:
@@ -50,8 +57,426 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Meta" }
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a new account
+      description: |
+        Always returns 202 for valid input, whether or not the email is already
+        registered (prevents account enumeration). The owner of an existing
+        account receives an informational email instead. New accounts always get
+        role `user`; unknown fields (e.g. `role`) are rejected with 400.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, full_name]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 8, maxLength: 128, description: "At least one letter and one digit" }
+                full_name: { type: string, minLength: 2, maxLength: 100 }
+      responses:
+        "202": { $ref: "#/components/responses/Message" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in
+      description: |
+        Returns a short-lived access token and sets the `topamiz_rt` refresh
+        cookie (HttpOnly, SameSite=Strict, Path=/api/v1/auth). After 5 failed
+        attempts the account is locked for 15 minutes (429 `login_locked`).
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Auth" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Account suspended or blocked (`account_inactive`), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the refresh token and get a new access token
+      description: |
+        Uses the `topamiz_rt` cookie. Requires an allowed `Origin` header (or
+        `X-Requested-With` when no Origin is sent). Each refresh token works
+        once; replaying a rotated token revokes the whole session. A replay
+        within a few seconds (concurrent tabs) returns 409 `refresh_in_progress`.
+      operationId: refresh
+      security: [{ refreshCookie: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Auth" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "Concurrent refresh; retry shortly", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke the current session (idempotent)
+      operationId: logout
+      security: [{ refreshCookie: [] }]
+      responses:
+        "204": { description: Logged out; cookie cleared }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/auth/verify-email:
+    post:
+      tags: [auth]
+      summary: Confirm an email address with the token from the email link
+      operationId: verifyEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenInput" }
+      responses:
+        "200":
+          description: Verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  email: { type: string }
+        "400": { description: "Invalid, used or expired token (`invalid_token`)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/v1/auth/resend-verification:
+    post:
+      tags: [auth]
+      summary: Send a new verification email (max 5/hour)
+      operationId: resendVerification
+      security: [{ bearerAuth: [] }]
+      responses:
+        "202": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [auth]
+      summary: Request a password reset link
+      description: Always 202 for a syntactically valid email (no enumeration). Links expire after 1 hour.
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "202": { $ref: "#/components/responses/Message" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/reset-password:
+    post:
+      tags: [auth]
+      summary: Set a new password using a reset token
+      description: Revokes all sessions and marks the email verified.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "204": { description: Password changed }
+        "400": { description: Invalid token, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/auth/change-password:
+    post:
+      tags: [auth]
+      summary: Change password (signs out all other sessions)
+      operationId: changePassword
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "204": { description: Changed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/auth/sessions:
+    get:
+      tags: [auth]
+      summary: List my active sessions
+      operationId: listSessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/sessions/{id}:
+    delete:
+      tags: [auth]
+      summary: Revoke one of my sessions
+      operationId: revokeSession
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Revoked }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/auth/sessions/revoke-others:
+    post:
+      tags: [auth]
+      summary: Revoke all my sessions except the current one
+      operationId: revokeOtherSessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Number of revoked sessions
+          content:
+            application/json:
+              schema: { type: object, properties: { revoked: { type: integer } } }
+  /api/v1/me:
+    get:
+      tags: [users]
+      summary: My private profile
+      operationId: getMe
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Profile, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [users]
+      summary: Update my profile
+      description: Phone is private (never shown to other users). Empty or null phone removes it.
+      operationId: updateMe
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [full_name]
+              properties:
+                full_name: { type: string, minLength: 2, maxLength: 100 }
+                phone: { type: [string, "null"], example: "+998901234567" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/me/avatar:
+    put:
+      tags: [users]
+      summary: Upload avatar
+      description: JPEG/PNG/WebP, ≤5 MB, ≥64×64. Re-encoded to JPEG ≤512px; all metadata (EXIF/GPS) is removed.
+      operationId: putAvatar
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [users]
+      summary: Remove avatar
+      operationId: deleteAvatar
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Removed, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+  /api/v1/users/{id}:
+    get:
+      tags: [users]
+      summary: Public profile (no contact data)
+      operationId: getPublicProfile
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Profile, content: { application/json: { schema: { $ref: "#/components/schemas/PublicProfile" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/users/{id}/avatar:
+    get:
+      tags: [users]
+      summary: Avatar image
+      operationId: getAvatar
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: JPEG image, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "304": { description: Not modified (ETag) }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/users:
+    get:
+      tags: [admin]
+      summary: List users (moderator, admin)
+      operationId: adminListUsers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: query, in: query, schema: { type: string }, description: Search in email and name }
+        - { name: role, in: query, schema: { $ref: "#/components/schemas/Role" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/UserStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: Page of users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AdminUser" } }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/users/{id}/role:
+    patch:
+      tags: [admin]
+      summary: Change a user's role (admin only, audited, not on self)
+      operationId: adminChangeRole
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: "#/components/schemas/Role" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/users/{id}/status:
+    patch:
+      tags: [admin]
+      summary: Suspend, block or reactivate a user (audited)
+      description: Moderators may act only on regular users. Deactivation revokes all the user's sessions; a reason is required.
+      operationId: adminChangeStatus
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/UserStatus" }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from login/refresh (15 min)
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: topamiz_rt
   schemas:
+    Role: { type: string, enum: [user, moderator, admin] }
+    UserStatus: { type: string, enum: [active, suspended, blocked] }
+    TokenInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string }
+    Me:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        full_name: { type: string }
+        phone: { type: [string, "null"] }
+        email_verified: { type: boolean }
+        phone_verified: { type: boolean }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        avatar_url: { type: [string, "null"], description: Relative to the API origin }
+        created_at: { type: string, format: date-time }
+    PublicProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        display_name: { type: string, example: "Ali V." }
+        avatar_url: { type: [string, "null"] }
+        email_verified: { type: boolean }
+        phone_verified: { type: boolean }
+        member_since: { type: string, format: date-time }
+    AdminUser:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        email_verified: { type: boolean }
+        phone_verified: { type: boolean }
+        avatar_url: { type: [string, "null"] }
+        last_login_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    AuthResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/Me" }
+    Session:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_agent: { type: string }
+        ip: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        current: { type: boolean }
     Health:
       type: object
       required: [status]
@@ -93,3 +518,28 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    BadRequest:
+      description: Malformed JSON or unknown fields
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationError:
+      description: Field validation failed (`validation_failed`, see `error.fields`)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthorized:
+      description: Missing/invalid credentials
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: Not allowed
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    RateLimited:
+      description: Too many requests (see Retry-After)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Message:
+      description: Accepted
+      content:
+        application/json:
+          schema: { type: object, properties: { message: { type: string } } }
+    Auth:
+      description: Authenticated; sets the refresh cookie
+      headers:
+        Set-Cookie: { schema: { type: string }, description: "topamiz_rt=…; HttpOnly; SameSite=Strict; Path=/api/v1/auth" }
+      content: { application/json: { schema: { $ref: "#/components/schemas/AuthResponse" } } }

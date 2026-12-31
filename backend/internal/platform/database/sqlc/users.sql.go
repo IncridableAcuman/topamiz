@@ -34,6 +34,7 @@ func (q *Queries) CountUsers(ctx context.Context, arg CountUsersParams) (int64, 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
+ON CONFLICT (email) DO NOTHING
 RETURNING id, email, password_hash, full_name, phone, phone_verified_at, email_verified_at, role, status, avatar_key, last_login_at, password_changed_at, created_at, updated_at
 `
 
@@ -43,6 +44,7 @@ type CreateUserParams struct {
 	FullName     string `json:"full_name"`
 }
 
+// Returns no row when the email is taken (no aborted transaction on conflict).
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
 	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.FullName)
 	var i User

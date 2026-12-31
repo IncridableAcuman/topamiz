@@ -33,18 +33,23 @@ services:
       timeout: 3s
       retries: 10
 
-  # S3-compatible object storage for item photos (used from Phase 2).
-  minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-topamiz}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-topamiz_dev_secret}
+  # S3-compatible object storage for photos (SeaweedFS; MinIO no longer
+  # publishes public images). Dev-only credentials live in deploy/seaweedfs/s3.json.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${S3_HOST_PORT:-9000}:8333"
     volumes:
-      - miniodata:/data
+      - s3data:/data
+      - ./deploy/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Catches all outgoing email in development. Web UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   api:
     build:
@@ -56,14 +61,24 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-topamiz}:${POSTGRES_PASSWORD:-topamiz_dev_password}@postgres:5432/${POSTGRES_DB:-topamiz}?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       CORS_ALLOWED_ORIGINS: http://localhost:5173
+      APP_BASE_URL: http://localhost:5173
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      COOKIE_SECURE: "false"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      S3_ENDPOINT: s3:8333
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-topamiz}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-topamiz_dev_secret}
       LOG_FORMAT: json
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      s3: { condition: service_started }
+      mailpit: { condition: service_started }
 
 volumes:
   pgdata:
   redisdata:
-  miniodata:
+  s3data:

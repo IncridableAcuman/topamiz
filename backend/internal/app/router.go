@@ -10,27 +10,68 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/topamiz/topamiz/backend/internal/identity"
+	"github.com/topamiz/topamiz/backend/internal/platform/audit"
+	"github.com/topamiz/topamiz/backend/internal/platform/auth"
+	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/health"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
+	"github.com/topamiz/topamiz/backend/internal/platform/password"
+	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/storage"
+	"github.com/topamiz/topamiz/backend/internal/platform/token"
+	"github.com/topamiz/topamiz/backend/internal/users"
 )
 
 type Deps struct {
 	Log            *slog.Logger
 	Version        string
 	AllowedOrigins []string
+	TrustProxy     bool
 	Checkers       []health.Checker
+
+	Pool      *pgxpool.Pool
+	Limits    ratelimit.Store
+	Storage   storage.Storage
+	Mailer    mailer.Mailer
+	Hasher    *password.Hasher
+	Issuer    *token.Issuer
+	Identity  identity.Config
+	Cookie    identity.CookieConfig
+	SyncEmail bool // tests
 }
 
-const maxBodyBytes = 1 << 20 // 1 MiB; uploads get their own limit in Phase 2.
+// App exposes the HTTP handler and services needed by background jobs.
+type App struct {
+	Handler  http.Handler
+	Identity *identity.Service
+}
 
-func NewRouter(d Deps) http.Handler {
+const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
+
+func New(d Deps) *App {
+	rec := audit.NewRecorder(d.Log)
+	authn := auth.NewAuthenticator(d.Issuer, sqlc.New(d.Pool))
+
+	identitySvc := identity.NewService(identity.Deps{
+		Pool: d.Pool, Hasher: d.Hasher, Issuer: d.Issuer, Mailer: d.Mailer, Limits: d.Limits,
+		Audit: rec, Log: d.Log, Config: d.Identity, SyncEmail: d.SyncEmail,
+	})
+	identityH := identity.NewHandler(identitySvc, authn, d.Limits, d.Cookie, d.AllowedOrigins)
+	usersH := users.NewHandler(users.NewService(d.Pool, d.Storage, rec, d.Log), authn, d.Limits)
+
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
 	r.MethodNotAllowed(httpx.MethodNotAllowed)
 
 	r.Use(httpx.RequestID)
-	r.Use(middleware.RealIP)
+	if d.TrustProxy {
+		r.Use(middleware.RealIP)
+	}
+	r.Use(httpx.ClientMeta)
 	r.Use(httpx.Logger(d.Log))
 	r.Use(httpx.Recoverer(d.Log))
 	r.Use(httpx.SecureHeaders)
@@ -39,8 +80,8 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.AllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", httpx.RequestIDHeader},
-		ExposedHeaders:   []string{httpx.RequestIDHeader},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Requested-With", httpx.RequestIDHeader},
+		ExposedHeaders:   []string{httpx.RequestIDHeader, "Retry-After"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
@@ -51,9 +92,10 @@ func NewRouter(d Deps) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/meta", metaHandler(d.Version))
-		// Business modules mount here from Phase 1 onwards.
+		r.Route("/auth", identityH.Routes)
+		usersH.Routes(r)
 	})
-	return r
+	return &App{Handler: r, Identity: identitySvc}
 }
 
 type meta struct {

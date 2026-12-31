@@ -10,7 +10,7 @@ Talablar: Go 1.26+, Node 24+, Docker.
 
 ```bash
 cp .env.example .env               # kerak bo'lsa o'zgartiring
-make up                            # PostgreSQL (5433), Redis (6380), MinIO (9000/9001)
+make up                            # PostgreSQL (5433), Redis (6380), S3/SeaweedFS (9000), Mailpit (8025)
 make api                           # API: http://localhost:8080  (migrationlar avtomatik)
 cd frontend && npm install && npm run dev   # Web: http://localhost:5173
 ```

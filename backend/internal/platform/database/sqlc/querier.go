@@ -16,6 +16,7 @@ type Querier interface {
 	CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) (OneTimeToken, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
+	// Returns no row when the email is taken (no aborted transaction on conflict).
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Housekeeping: drop rows that can no longer be used or replay-checked.
 	DeleteExpiredAuthData(ctx context.Context) error

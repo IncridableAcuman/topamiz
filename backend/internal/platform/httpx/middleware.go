@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"time"
 )
 
@@ -120,11 +121,15 @@ func SecureHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// MaxBodySize limits request bodies to n bytes.
+// MaxBodySize limits request bodies to n bytes. Multipart uploads are
+// skipped: upload handlers must apply their own (larger) limit, because a
+// nested MaxBytesReader cannot raise an outer one.
 func MaxBodySize(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+			if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+				r.Body = http.MaxBytesReader(w, r.Body, n)
+			}
 			next.ServeHTTP(w, r)
 		})
 	}

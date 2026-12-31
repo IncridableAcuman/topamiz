@@ -44,5 +44,5 @@ Decisions on payment provider, escrow, commission, legal/privacy, settlement →
 `docs/DECISIONS.md` and ask the Product Owner; continue independent work meanwhile.
 
 ## Commands
-`make up` (Postgres :5433, Redis :6380, MinIO :9000) · `make api` · `make web` · `make test` · `make sqlc`
+`make up` (Postgres :5433, Redis :6380, S3 :9000, Mailpit UI :8025) · `make api` · `make web` · `make test` · `make sqlc`
 `cd frontend && npm run test:e2e`. Local Postgres/Redis already occupy 5432/6379 on this machine.

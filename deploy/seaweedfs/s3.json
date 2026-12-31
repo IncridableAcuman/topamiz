@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "topamiz-dev",
+      "credentials": [{ "accessKey": "topamiz", "secretKey": "topamiz_dev_secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
