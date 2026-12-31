@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -25,13 +25,19 @@ tags:
   - name: matching
     description: Explainable lost↔found suggestions (algorithmic, not proof of ownership)
   - name: notifications
-    description: In-app notifications (polling; WebSocket push in Phase 6)
+    description: In-app notifications; new ones are also pushed over the realtime WebSocket
   - name: claims
     description: Ownership claims, private verification questions, finder review and disputes
   - name: rewards
     description: Optional reward negotiated by owner and finder after an approved claim (D2, D3, D5)
   - name: payments
     description: Reward payments through Payme (sandbox only, D4); payout pending a legal model (D6)
+  - name: messaging
+    description: Private chat between the owner and the finder of an approved claim (contacts are never exchanged)
+  - name: handover
+    description: Handing the item over with the owner's one-time code; both sides confirm (business rule 10)
+  - name: realtime
+    description: WebSocket event hints (new message, notification, handover change); data is fetched over REST
   - name: admin
     description: User, dispute, flagged-claim, payment and commission administration (moderator/admin)
 security: []
@@ -911,7 +917,7 @@ paths:
   /api/v1/me/notifications/unread-count:
     get:
       tags: [notifications]
-      summary: Unread notification count (poll)
+      summary: Unread notification count (poll only while the realtime socket is down)
       operationId: unreadNotifications
       security: [{ bearerAuth: [] }]
       responses:
@@ -1398,6 +1404,243 @@ paths:
         "200": { $ref: "#/components/responses/Commission" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/me/conversations:
+    get:
+      tags: [messaging]
+      summary: My conversations, most recent activity first
+      operationId: listConversations
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }]
+      responses:
+        "200":
+          description: 30 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Conversation" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/me/conversations/unread-count:
+    get:
+      tags: [messaging]
+      summary: Unread messages across my conversations (the other party's text messages)
+      operationId: unreadMessages
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Count, content: { application/json: { schema: { type: object, properties: { unread: { type: integer } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/claims/{id}/conversation:
+    get:
+      tags: [messaging]
+      summary: The conversation of a claim (opened when the claim is approved)
+      description: 404 for anyone but the two parties, and until the claim is approved.
+      operationId: getClaimConversation
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Conversation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/conversations/{id}:
+    get:
+      tags: [messaging]
+      summary: One conversation (participants only)
+      operationId: getConversation
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Conversation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/conversations/{id}/messages:
+    get:
+      tags: [messaging]
+      summary: Messages, oldest first
+      description: |
+        Without parameters: the latest page. `before` pages back through older messages; `after` returns
+        messages newer than an id (used after a `message.new` event).
+      operationId: listMessages
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+        - { name: after, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: A page of messages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ChatMessage" } }
+                  has_more: { type: boolean }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [messaging]
+      summary: Send a text message
+      description: |
+        1–2000 characters. Card and phone numbers are refused with 422 (D7). Send a fresh `client_id` per
+        message: retrying with the same one returns the stored message (200) instead of a copy.
+        Limits: 20 per minute and 400 per day per user (`rate_limited`). `conversation_closed` (409) once the
+        approval was overturned.
+      operationId: sendMessage
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 2000 }
+                client_id: { type: string, format: uuid }
+      responses:
+        "201": { description: Stored, content: { application/json: { schema: { $ref: "#/components/schemas/ChatMessage" } } } }
+        "200": { description: Already stored with this client_id, content: { application/json: { schema: { $ref: "#/components/schemas/ChatMessage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/conversations/{id}/read:
+    post:
+      tags: [messaging]
+      summary: Mark messages read up to an id
+      description: The marker only moves forward and never past the last message; the other party sees it as `other_read_id`.
+      operationId: markConversationRead
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [message_id], properties: { message_id: { type: integer, format: int64 } } } } }
+      responses:
+        "204": { description: Marked }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/messages/{id}/report:
+    post:
+      tags: [messaging]
+      summary: Report the other party's message to moderators
+      description: Text messages of the other party only (`cannot_report`, 422). A repeated report is accepted once. Audited.
+      operationId: reportMessage
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer, format: int64 } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [spam, abuse, scam, off_platform, other] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "204": { description: Reported }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/claims/{id}/handover:
+    get:
+      tags: [handover]
+      summary: Handover state for the owner or the finder
+      description: |
+        The live code is returned only to the owner (`code`). Status `none` until the owner asks for a code.
+        `blocked: reward_unsettled` while a reward is negotiating or agreed but unpaid.
+      operationId: getHandover
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/claims/{id}/handover/code:
+    post:
+      tags: [handover]
+      summary: Issue a new 6-digit code (owner)
+      description: |
+        Valid 72 hours; an earlier code stops working and wrong attempts reset. At most 10 per claim per day.
+        Encrypted at rest. Errors: `claim_not_approved`, `handover_wrong_state` (already handed over).
+      operationId: issueHandoverCode
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/claims/{id}/handover/verify:
+    post:
+      tags: [handover]
+      summary: Enter the owner's code (finder) — hands the item over
+      description: |
+        Spaces and dashes are ignored. Wrong code: `handover_wrong_code` (422); after 5 wrong entries the code
+        is locked (`handover_code_locked`) and the owner is notified. Other errors: `handover_no_code`,
+        `handover_code_expired`, `handover_reward_unsettled`, `handover_wrong_state`.
+      operationId: verifyHandoverCode
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, example: "123 456" } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/claims/{id}/handover/confirm:
+    post:
+      tags: [handover]
+      summary: Confirm receiving the item (owner) — completes the handover
+      description: Only after the finder entered the code. Closes the found listing (and the owner's linked lost listing) as `returned`.
+      operationId: confirmHandover
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/realtime/ticket:
+    post:
+      tags: [realtime]
+      summary: Get a 30-second ticket for opening the WebSocket
+      description: The access token never goes into a URL; the ticket names the session, which is checked again on connect.
+      operationId: realtimeTicket
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket: { type: string }
+                  expires_at: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/realtime:
+    get:
+      tags: [realtime]
+      summary: WebSocket (upgrade) — server-to-client event hints
+      description: |
+        `GET /api/v1/realtime?ticket=…` with an allowed `Origin`. The server sends JSON text frames
+        `{"type": …, "data": {…}}` and pings every 25 s; clients send nothing. Types: `hello`, `resync`
+        (refetch: events may have been missed), `notification.new` `{kind}`, `message.new`
+        `{conversation_id, message_id}`, `conversation.read` `{conversation_id, role, message_id}`,
+        `conversation.updated` `{conversation_id, claim_id}`, `handover.updated` `{claim_id}`.
+        Events never carry message text or private data. The session is rechecked every 2 minutes;
+        logout or suspension closes the socket (1008). At most 8 sockets per user per instance.
+      operationId: realtimeConnect
+      parameters: [{ name: ticket, in: query, required: true, schema: { type: string } }]
+      responses:
+        "101": { description: Switching protocols }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Origin not allowed }
+        "429": { $ref: "#/components/responses/RateLimited" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1820,6 +2063,62 @@ components:
         refunded_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        conversation_id: { type: string, format: uuid }
+        kind: { type: string, enum: [text, system] }
+        body: { type: string, description: "Text, or for `system` a key: chat.opened, chat.closed, handover.handed_over, handover.completed" }
+        sender_role: { type: [string, "null"], enum: [owner, finder, null] }
+        mine: { type: boolean }
+        client_id: { type: string, format: uuid, description: Only on my own messages sent with one }
+        created_at: { type: string, format: date-time }
+    Conversation:
+      type: object
+      description: One participant's view. The other party appears only as a public profile — never contacts.
+      properties:
+        id: { type: string, format: uuid }
+        claim_id: { type: string, format: uuid }
+        role: { type: string, enum: [owner, finder] }
+        status: { type: string, enum: [open, closed] }
+        listing:
+          oneOf:
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                kind: { type: string, enum: [lost, found] }
+                title: { type: string }
+                status: { type: string }
+            - type: "null"
+        other: { oneOf: [{ $ref: "#/components/schemas/PublicProfile" }, { type: "null" }] }
+        last_message: { oneOf: [{ $ref: "#/components/schemas/ChatMessage" }, { type: "null" }] }
+        unread: { type: integer }
+        other_read_id: { type: integer, format: int64, description: Last message id the other party has read }
+        last_message_at: { type: string, format: date-time }
+        handover_status: { $ref: "#/components/schemas/HandoverStatus" }
+    HandoverStatus: { type: string, enum: [none, pending, handed_over, completed, cancelled] }
+    Handover:
+      type: object
+      properties:
+        claim_id: { type: string, format: uuid }
+        role: { type: string, enum: [owner, finder] }
+        status: { $ref: "#/components/schemas/HandoverStatus" }
+        code: { type: string, pattern: "^[0-9]{6}$", description: "Owner only, while a code is live" }
+        code_expires_at: { type: [string, "null"], format: date-time }
+        code_issued: { type: boolean }
+        attempts_left: { type: integer, maximum: 5 }
+        locked: { type: boolean }
+        handed_over_at: { type: [string, "null"], format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        reward_status: { $ref: "#/components/schemas/RewardStatus" }
+        blocked: { type: [string, "null"], enum: [reward_unsettled, null] }
+        can:
+          type: object
+          properties:
+            issue_code: { type: boolean }
+            verify: { type: boolean }
+            confirm: { type: boolean }
     Error:
       type: object
       required: [error]
@@ -1881,6 +2180,12 @@ components:
     Commission:
       description: Commission in basis points (1000 = 10 %)
       content: { application/json: { schema: { type: object, properties: { bps: { type: integer } } } } }
+    Conversation:
+      description: The conversation
+      content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } }
+    Handover:
+      description: The handover
+      content: { application/json: { schema: { $ref: "#/components/schemas/Handover" } } }
     NotFound:
       description: Resource not found
       content:
