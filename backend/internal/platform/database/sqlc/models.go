@@ -72,6 +72,20 @@ type ClaimEvent struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type Conversation struct {
+	ID            uuid.UUID `json:"id"`
+	ClaimID       uuid.UUID `json:"claim_id"`
+	ListingID     uuid.UUID `json:"listing_id"`
+	OwnerID       uuid.UUID `json:"owner_id"`
+	FinderID      uuid.UUID `json:"finder_id"`
+	Status        string    `json:"status"`
+	OwnerReadID   int64     `json:"owner_read_id"`
+	FinderReadID  int64     `json:"finder_read_id"`
+	LastMessageAt time.Time `json:"last_message_at"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type Dispute struct {
 	ID          uuid.UUID  `json:"id"`
 	ClaimID     uuid.UUID  `json:"claim_id"`
@@ -87,6 +101,22 @@ type Dispute struct {
 	ResolvedAt  *time.Time `json:"resolved_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+type Handover struct {
+	ID             uuid.UUID  `json:"id"`
+	ClaimID        uuid.UUID  `json:"claim_id"`
+	OwnerID        uuid.UUID  `json:"owner_id"`
+	FinderID       uuid.UUID  `json:"finder_id"`
+	Status         string     `json:"status"`
+	CodeEnc        []byte     `json:"code_enc"`
+	CodeExpiresAt  *time.Time `json:"code_expires_at"`
+	FailedAttempts int16      `json:"failed_attempts"`
+	HandedOverAt   *time.Time `json:"handed_over_at"`
+	CompletedAt    *time.Time `json:"completed_at"`
+	CancelledAt    *time.Time `json:"cancelled_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type Listing struct {
@@ -158,6 +188,26 @@ type MatchReport struct {
 	Reason     string    `json:"reason"`
 	Comment    string    `json:"comment"`
 	Score      int16     `json:"score"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type Message struct {
+	ID             int64      `json:"id"`
+	ConversationID uuid.UUID  `json:"conversation_id"`
+	SenderID       *uuid.UUID `json:"sender_id"`
+	Kind           string     `json:"kind"`
+	Body           string     `json:"body"`
+	ClientID       *uuid.UUID `json:"client_id"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+type MessageReport struct {
+	ID         uuid.UUID `json:"id"`
+	MessageID  int64     `json:"message_id"`
+	ReporterID uuid.UUID `json:"reporter_id"`
+	Reason     string    `json:"reason"`
+	Note       *string   `json:"note"`
+	Status     string    `json:"status"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 

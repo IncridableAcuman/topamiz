@@ -61,6 +61,12 @@ const (
 	PayoutHeld              = "payment.payout_held"
 	PayoutReleased          = "payment.payout_released"
 	CommissionChanged       = "admin.commission_changed"
+	MessageReported         = "message.reported"
+	HandoverCodeIssued      = "handover.code_issued"
+	HandoverCodeFailed      = "handover.code_failed"
+	HandoverHandedOver      = "handover.handed_over"
+	HandoverCompleted       = "handover.completed"
+	HandoverCancelled       = "handover.cancelled"
 )
 
 type Entry struct {

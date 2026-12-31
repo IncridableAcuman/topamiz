@@ -17,6 +17,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/listings"
 	"github.com/topamiz/topamiz/backend/internal/matching"
+	"github.com/topamiz/topamiz/backend/internal/messaging"
 	"github.com/topamiz/topamiz/backend/internal/notifications"
 	"github.com/topamiz/topamiz/backend/internal/payments"
 	"github.com/topamiz/topamiz/backend/internal/payments/payme"
@@ -29,6 +30,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
 	"github.com/topamiz/topamiz/backend/internal/platform/password"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/realtime"
 	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
@@ -69,6 +71,9 @@ type App struct {
 	Matching *matching.Service // Run in the background; tests call Drain
 	Claims   *claims.Service   // Expire runs hourly
 	Rewards  *rewards.Service
+	// Realtime delivers WebSocket events; Run it in the background.
+	Realtime  *realtime.Hub
+	Messaging *messaging.Service
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -120,7 +125,14 @@ func New(d Deps) *App {
 		rewardsSvc.Provider = payments.Provider(adapter)
 		callback = adapter
 	}
-	claimsSvc.SetDecisionHook(rewardsSvc)
+	claimsSvc.AddDecisionHook(rewardsSvc)
+	messagingSvc := messaging.NewService(messaging.Deps{
+		Pool: d.Pool, Box: d.DataBox, Claims: claimsSvc, Rewards: rewardsSvc, Listings: listingsSvc, Profiles: usersSvc,
+		Notifier: notificationsSvc, Limits: d.Limits, Audit: rec, Log: d.Log,
+	})
+	claimsSvc.AddDecisionHook(messagingSvc)
+	hub := realtime.NewHub(d.Log)
+	realtimeH := realtime.NewHandler(hub, realtime.NewTickets(d.MediaSecret), authn, d.Limits, d.AllowedOrigins, d.Log)
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
@@ -136,7 +148,6 @@ func New(d Deps) *App {
 	r.Use(httpx.Recoverer(d.Log))
 	r.Use(httpx.SecureHeaders)
 	r.Use(httpx.MaxBodySize(maxBodyBytes))
-	r.Use(middleware.Timeout(30 * time.Second))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.AllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -146,11 +157,15 @@ func New(d Deps) *App {
 		MaxAge:           300,
 	}))
 
+	// The WebSocket lives for minutes: it is the one route without a request timeout.
+	r.Get("/api/v1/realtime", realtimeH.Connect)
+
 	hh := health.NewHandler(d.Version, d.Checkers...)
-	r.Get("/healthz", hh.Live)
-	r.Get("/readyz", hh.Ready)
+	r.With(middleware.Timeout(30*time.Second)).Get("/healthz", hh.Live)
+	r.With(middleware.Timeout(30*time.Second)).Get("/readyz", hh.Ready)
 
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(middleware.Timeout(30 * time.Second))
 		r.Get("/meta", metaHandler(d.Version))
 		r.Route("/auth", identityH.Routes)
 		usersH.Routes(r)
@@ -160,8 +175,11 @@ func New(d Deps) *App {
 		claims.NewHandler(claimsSvc, authn, d.Limits).Routes(r)
 		rewards.NewHandler(rewardsSvc, authn, d.Limits, callback).Routes(r)
 		notifications.NewHandler(notificationsSvc, authn).Routes(r)
+		messaging.NewHandler(messagingSvc, authn, d.Limits).Routes(r)
+		realtimeH.Routes(r)
 	})
-	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc}
+	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc,
+		Realtime: hub, Messaging: messagingSvc}
 }
 
 type meta struct {

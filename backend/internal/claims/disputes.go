@@ -95,10 +95,8 @@ func (s *Service) OpenDispute(ctx context.Context, p auth.Principal, claimID uui
 		if err := s.event(ctx, q, c.ID, &p.UserID, role, "dispute_opened", map[string]any{"dispute_id": d.ID, "reason": reason}); err != nil {
 			return err
 		}
-		if s.decision != nil {
-			if err := s.decision.DisputeOpened(ctx, q, c.ID); err != nil {
-				return err
-			}
+		if err := s.decided(func(h DecisionHook) error { return h.DisputeOpened(ctx, q, c.ID) }); err != nil {
+			return err
 		}
 		other := c.FinderID
 		if role == RoleFinder {
@@ -272,10 +270,8 @@ func (s *Service) Resolve(ctx context.Context, p auth.Principal, id uuid.UUID, o
 				if _, err := s.reject(ctx, q, c, fd, &p.UserID, RoleStaff, "other", "Nizo natijasida bekor qilindi"); err != nil {
 					return d, err
 				}
-				if s.decision != nil {
-					if err := s.decision.ClaimReversed(ctx, q, c.ID); err != nil {
-						return d, err
-					}
+				if err := s.decided(func(h DecisionHook) error { return h.ClaimReversed(ctx, q, c.ID) }); err != nil {
+					return d, err
 				}
 			case Rejected:
 				if _, _, err := s.approve(ctx, q, c, fd, &p.UserID, RoleStaff, ""); err != nil {
@@ -298,8 +294,8 @@ func (s *Service) Resolve(ctx context.Context, p auth.Principal, id uuid.UUID, o
 		if err := s.event(ctx, q, c.ID, &p.UserID, RoleStaff, "dispute_resolved", map[string]any{"dispute_id": d.ID, "outcome": outcome}); err != nil {
 			return d, err
 		}
-		if s.decision != nil && !(outcome == OutcomeOverturned && c.Status == Approved) {
-			if err := s.decision.DisputeClosed(ctx, q, c.ID); err != nil {
+		if !(outcome == OutcomeOverturned && c.Status == Approved) {
+			if err := s.decided(func(h DecisionHook) error { return h.DisputeClosed(ctx, q, c.ID) }); err != nil {
 				return d, err
 			}
 		}

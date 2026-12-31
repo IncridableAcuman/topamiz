@@ -467,3 +467,16 @@ func (s *Service) SetCommissionBps(ctx context.Context, p auth.Principal, bps in
 	})
 	return bps, err
 }
+
+// AgreementStatus is the reward state of a claim (StatusNone without an
+// agreement), read with q so callers can use it inside their transaction.
+func (s *Service) AgreementStatus(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) (string, error) {
+	if q == nil {
+		q = s.q
+	}
+	a, err := q.GetAgreementByClaim(ctx, claimID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return StatusNone, nil
+	}
+	return a.Status, err
+}

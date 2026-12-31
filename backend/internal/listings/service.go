@@ -346,6 +346,28 @@ func (s *Service) Close(ctx context.Context, p auth.Principal, id uuid.UUID, rea
 	return s.render(ctx, &p, row)
 }
 
+// CloseReturned closes the given listings as "returned" after a completed
+// handover, inside the caller's transaction. Listings that are no longer
+// active are skipped.
+func (s *Service) CloseReturned(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) error {
+	reason := "returned"
+	for _, id := range ids {
+		if _, err := q.CloseListing(ctx, sqlc.CloseListingParams{ID: id, CloseReason: &reason}); errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if err := s.closed(ctx, q, id); err != nil {
+			return err
+		}
+		if err := s.audit.Record(ctx, q, audit.Entry{Action: audit.ListingClosed, TargetType: "listing", TargetID: id.String(),
+			Metadata: map[string]any{"reason": reason, "by": "handover"}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Reopen reactivates a closed listing, or renews an expired one, for another TTL.
 func (s *Service) Reopen(ctx context.Context, p auth.Principal, id uuid.UUID) (Listing, error) {
 	if _, err := s.owned(ctx, p, id); err != nil {

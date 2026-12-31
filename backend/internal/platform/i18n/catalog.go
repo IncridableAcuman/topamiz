@@ -97,4 +97,20 @@ var catalog = map[string]entry{
 	"E'lon faol emas":                                                             {"Объявление неактивно", "The listing is not active"},
 	"Ko'pi bilan 6 ta rasm yuklash mumkin":                                        {"Можно загрузить не более 6 фотографий", "You can upload up to 6 photos"},
 	"Rasm JPEG, PNG yoki WebP formatida, kamida 200×200 piksel va 10 MB dan kichik bo'lishi kerak": {"Фото должно быть в формате JPEG, PNG или WebP, не меньше 200×200 пикселей и не больше 10 МБ", "The photo must be JPEG, PNG or WebP, at least 200×200 pixels and under 10 MB"},
+
+	// messaging & handover
+	"Suhbat topilmadi": {"Чат не найден", "Conversation not found"},
+	"Xabar topilmadi":  {"Сообщение не найдено", "Message not found"},
+	"Suhbat yopilgan":  {"Чат закрыт", "This conversation is closed"},
+	"Juda ko'p xabar yubordingiz. Birozdan keyin yozing.":       {"Слишком много сообщений. Напишите чуть позже.", "Too many messages. Please wait a moment."},
+	"Bu xabar ustidan shikoyat qilib bo'lmaydi":                 {"На это сообщение нельзя пожаловаться", "This message can't be reported"},
+	"Topshirish topilmadi":                                      {"Передача не найдена", "Handover not found"},
+	"Topshirish faqat tasdiqlangan ariza uchun mumkin":          {"Передача возможна только по подтверждённой заявке", "Handover is only possible for an approved claim"},
+	"Topshirish holati bu amalga imkon bermaydi":                {"Статус передачи не позволяет это действие", "The handover status doesn't allow this"},
+	"Egasi hali topshirish kodini olmagan":                      {"Владелец ещё не получил код передачи", "The owner hasn't got a handover code yet"},
+	"Kod muddati tugagan. Egasidan yangi kod so'rang":           {"Срок кода истёк. Попросите у владельца новый код", "The code has expired. Ask the owner for a new one"},
+	"Juda ko'p noto'g'ri urinish. Egasi yangi kod olishi kerak": {"Слишком много неверных попыток. Владелец должен получить новый код", "Too many wrong attempts. The owner needs to get a new code"},
+	"Kod noto'g'ri":            {"Неверный код", "Wrong code"},
+	"Kod 6 ta raqamdan iborat": {"Код состоит из 6 цифр", "The code has 6 digits"},
+	"Avval mukofotni hal qiling: egasi to'lasin yoki taklifni bekor qilsin, yoki bepul qaytaring": {"Сначала решите вопрос с вознаграждением: владелец оплачивает или отменяет предложение, либо вы возвращаете бесплатно", "Settle the reward first: the owner pays or withdraws the offer, or you return it for free"},
 }

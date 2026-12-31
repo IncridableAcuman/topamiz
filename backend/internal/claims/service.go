@@ -135,13 +135,15 @@ type Deps struct {
 
 type Service struct {
 	Deps
-	q        *sqlc.Queries
-	decision DecisionHook
+	q     *sqlc.Queries
+	hooks []DecisionHook
 }
 
-// DecisionHook lets the rewards module follow claim outcomes. Each method
-// runs inside the claims transaction.
+// DecisionHook lets other modules (rewards, messaging) follow claim
+// outcomes. Each method runs inside the claims transaction.
 type DecisionHook interface {
+	// ClaimApproved: the claim was approved (by the finder or, on appeal, by staff).
+	ClaimApproved(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
 	// ClaimReversed: staff overturned an approval (the claim is now rejected).
 	ClaimReversed(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
 	// DisputeOpened / DisputeClosed: a dispute on the claim started or ended
@@ -150,7 +152,18 @@ type DecisionHook interface {
 	DisputeClosed(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
 }
 
-func (s *Service) SetDecisionHook(h DecisionHook) { s.decision = h }
+// AddDecisionHook must be called before serving requests.
+func (s *Service) AddDecisionHook(h DecisionHook) { s.hooks = append(s.hooks, h) }
+
+// decided calls f on every hook in order, stopping at the first error.
+func (s *Service) decided(f func(h DecisionHook) error) error {
+	for _, h := range s.hooks {
+		if err := f(h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // Parties is what other modules need to know about a claim.
 type Parties struct {
@@ -160,6 +173,8 @@ type Parties struct {
 	ClaimantID   uuid.UUID
 	FinderID     uuid.UUID
 	Status       string
+	// LostListingID is the claimant's own lost-item listing, if linked.
+	LostListingID *uuid.UUID
 }
 
 // Parties returns a claim's participants and status (ErrNotFound if absent).
@@ -175,7 +190,7 @@ func (s *Service) Parties(ctx context.Context, id uuid.UUID) (Parties, error) {
 	if err != nil && !errors.Is(err, listings.ErrNotFound) {
 		return Parties{}, err
 	}
-	return Parties{ID: c.ID, ListingID: c.ListingID, ListingTitle: rec.Title, ClaimantID: c.ClaimantID, FinderID: c.FinderID, Status: c.Status}, nil
+	return Parties{ID: c.ID, ListingID: c.ListingID, ListingTitle: rec.Title, ClaimantID: c.ClaimantID, FinderID: c.FinderID, Status: c.Status, LostListingID: c.LostListingID}, nil
 }
 
 func NewService(d Deps) *Service {
@@ -842,6 +857,9 @@ func (s *Service) approve(ctx context.Context, q *sqlc.Queries, c sqlc.Claim, fd
 		if err := s.Matches.SetPairStatus(ctx, q, *c.LostListingID, c.ListingID, "confirmed"); err != nil {
 			return c, nil, err
 		}
+	}
+	if err := s.decided(func(h DecisionHook) error { return h.ClaimApproved(ctx, q, c.ID) }); err != nil {
+		return c, nil, err
 	}
 	others, err := q.OpenClaimsForListing(ctx, c.ListingID)
 	if err != nil {

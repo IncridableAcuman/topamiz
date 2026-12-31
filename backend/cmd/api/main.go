@@ -126,6 +126,7 @@ func run() error {
 	})
 
 	go application.Matching.Run(ctx)
+	go application.Realtime.Run(ctx, pool)
 
 	go runEvery(ctx, time.Hour, func() {
 		if err := application.Identity.CleanupExpired(ctx); err != nil {

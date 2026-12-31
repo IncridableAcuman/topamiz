@@ -27,6 +27,9 @@ func (s *Service) agreementFor(ctx context.Context, q *sqlc.Queries, claimID uui
 	return a, err == nil, err
 }
 
+// ClaimApproved: nothing to do — the owner opens a negotiation when ready.
+func (s *Service) ClaimApproved(context.Context, *sqlc.Queries, uuid.UUID) error { return nil }
+
 // ClaimReversed: the approval was overturned, so the reward falls away. Money
 // already taken is flagged for refund; staff complete it in the provider's
 // cabinet and the provider's callback records it (no refund is simulated).
