@@ -121,29 +121,30 @@ type Handover struct {
 }
 
 type Listing struct {
-	ID             uuid.UUID  `json:"id"`
-	OwnerID        uuid.UUID  `json:"owner_id"`
-	Kind           string     `json:"kind"`
-	Status         string     `json:"status"`
-	CloseReason    *string    `json:"close_reason"`
-	Title          string     `json:"title"`
-	Description    string     `json:"description"`
-	CategoryID     int16      `json:"category_id"`
-	RegionID       int16      `json:"region_id"`
-	Place          string     `json:"place"`
-	OccurredOn     time.Time  `json:"occurred_on"`
-	Color          *string    `json:"color"`
-	Brand          *string    `json:"brand"`
-	PrivateDetails string     `json:"private_details"`
-	ExpiresAt      time.Time  `json:"expires_at"`
-	ClosedAt       *time.Time `json:"closed_at"`
-	DeletedAt      *time.Time `json:"deleted_at"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	SearchText     string     `json:"search_text"`
-	RemovedReason  *string    `json:"removed_reason"`
-	RemovedNote    *string    `json:"removed_note"`
-	RemovedAt      *time.Time `json:"removed_at"`
+	ID                uuid.UUID  `json:"id"`
+	OwnerID           uuid.UUID  `json:"owner_id"`
+	Kind              string     `json:"kind"`
+	Status            string     `json:"status"`
+	CloseReason       *string    `json:"close_reason"`
+	Title             string     `json:"title"`
+	Description       string     `json:"description"`
+	CategoryID        int16      `json:"category_id"`
+	RegionID          int16      `json:"region_id"`
+	Place             string     `json:"place"`
+	OccurredOn        time.Time  `json:"occurred_on"`
+	Color             *string    `json:"color"`
+	Brand             *string    `json:"brand"`
+	PrivateDetails    string     `json:"private_details"`
+	ExpiresAt         time.Time  `json:"expires_at"`
+	ClosedAt          *time.Time `json:"closed_at"`
+	DeletedAt         *time.Time `json:"deleted_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	SearchText        string     `json:"search_text"`
+	RemovedReason     *string    `json:"removed_reason"`
+	RemovedNote       *string    `json:"removed_note"`
+	RemovedAt         *time.Time `json:"removed_at"`
+	PrivateDetailsEnc []byte     `json:"private_details_enc"`
 }
 
 type ListingImage struct {

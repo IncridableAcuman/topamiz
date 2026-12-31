@@ -23,6 +23,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 	"github.com/topamiz/topamiz/backend/internal/platform/imaging"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/textnorm"
 	"github.com/topamiz/topamiz/backend/internal/platform/validate"
@@ -91,6 +92,7 @@ type Deps struct {
 	Secret   []byte // signs image URLs
 	Hook     ChangeHook
 	Notifier Notifier
+	Box      *secretbox.Box // private details at rest
 	Log      *slog.Logger
 	Now      func() time.Time
 }
@@ -112,6 +114,7 @@ type Service struct {
 	hook       ChangeHook
 	closedHook ClosedHook
 	notifier   Notifier
+	box        *secretbox.Box
 	log        *slog.Logger
 	now        func() time.Time
 }
@@ -122,7 +125,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{
 		pool: d.Pool, q: sqlc.New(d.Pool), cat: d.Catalog, profiles: d.Profiles, store: d.Storage,
-		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), hook: d.Hook, notifier: d.Notifier, log: d.Log, now: d.Now,
+		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), hook: d.Hook, notifier: d.Notifier, box: d.Box, log: d.Log, now: d.Now,
 	}
 }
 
@@ -241,13 +244,18 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in Input) (Listi
 		return Listing{}, ErrTooManyListings
 	}
 
+	newID := uuid.New()
+	enc, err := s.sealPrivate(newID, c.private)
+	if err != nil {
+		return Listing{}, err
+	}
 	var row sqlc.Listing
 	err = database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		var err error
 		row, err = q.CreateListing(ctx, sqlc.CreateListingParams{
-			OwnerID: p.UserID, Kind: in.Kind, Title: c.title, Description: c.description,
+			ID: newID, OwnerID: p.UserID, Kind: in.Kind, Title: c.title, Description: c.description,
 			CategoryID: c.categoryID, RegionID: c.regionID, Place: c.place, OccurredOn: c.occurredOn,
-			Color: c.color, Brand: c.brand, PrivateDetails: c.private, ExpiresAt: s.now().Add(TTL), SearchText: c.searchText(),
+			Color: c.color, Brand: c.brand, PrivateDetailsEnc: enc, ExpiresAt: s.now().Add(TTL), SearchText: c.searchText(),
 		})
 		if err != nil {
 			return err
@@ -302,11 +310,15 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, id uuid.UUID, in
 	if err != nil {
 		return Listing{}, err
 	}
+	enc, err := s.sealPrivate(id, c.private)
+	if err != nil {
+		return Listing{}, err
+	}
 	err = database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		var err error
 		row, err = q.UpdateListing(ctx, sqlc.UpdateListingParams{
 			ID: id, Title: c.title, Description: c.description, CategoryID: c.categoryID, RegionID: c.regionID,
-			Place: c.place, OccurredOn: c.occurredOn, Color: c.color, Brand: c.brand, PrivateDetails: c.private, SearchText: c.searchText(),
+			Place: c.place, OccurredOn: c.occurredOn, Color: c.color, Brand: c.brand, PrivateDetailsEnc: enc, SearchText: c.searchText(),
 		})
 		if err != nil {
 			return err
@@ -784,7 +796,10 @@ func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []s
 			l.Images = append(l.Images, s.image(im))
 		}
 		if isOwner || staff {
-			priv := r.PrivateDetails
+			priv, err := s.openPrivate(r)
+			if err != nil {
+				return nil, err
+			}
 			l.Private, l.CloseReason, l.ClosedAt = &priv, r.CloseReason, r.ClosedAt
 		}
 		if isOwner || mode != viewPublic {

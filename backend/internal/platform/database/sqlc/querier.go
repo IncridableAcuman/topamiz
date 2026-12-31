@@ -37,6 +37,7 @@ type Querier interface {
 	CreateConversation(ctx context.Context, arg CreateConversationParams) error
 	CreateDispute(ctx context.Context, arg CreateDisputeParams) (Dispute, error)
 	CreateHandover(ctx context.Context, arg CreateHandoverParams) (Handover, error)
+	// The ID comes from the application: it is bound into the private details' ciphertext.
 	CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error)
 	CreateListingReport(ctx context.Context, arg CreateListingReportParams) (int64, error)
 	CreateMatchReport(ctx context.Context, arg CreateMatchReportParams) (int64, error)
@@ -56,6 +57,8 @@ type Querier interface {
 	// Suggestions that no longer pass the threshold and nobody has acted on.
 	DeleteStaleMatches(ctx context.Context, arg DeleteStaleMatchesParams) error
 	DueClaims(ctx context.Context, expiresAt time.Time) ([]Claim, error)
+	// Writes the ciphertext and empties the plaintext only if it did not change meanwhile.
+	EncryptListingPrivate(ctx context.Context, arg EncryptListingPrivateParams) (int64, error)
 	EnqueueMatch(ctx context.Context, listingID uuid.UUID) error
 	GetAgreement(ctx context.Context, id uuid.UUID) (RewardAgreement, error)
 	GetAgreementByClaim(ctx context.Context, claimID uuid.UUID) (RewardAgreement, error)
@@ -148,6 +151,10 @@ type Querier interface {
 	ListStalledHandovers(ctx context.Context, before time.Time) ([]Handover, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	ListingStats(ctx context.Context) (ListingStatsRow, error)
+	// Key rotation: encrypted private details after the given ID (keyset).
+	ListingsSealedPrivate(ctx context.Context, after uuid.UUID) ([]ListingsSealedPrivateRow, error)
+	// Backfill: rows still holding plaintext private details.
+	ListingsWithPlainPrivate(ctx context.Context) ([]ListingsWithPlainPrivateRow, error)
 	LivePaymentForAgreement(ctx context.Context, agreementID uuid.UUID) (Payment, error)
 	// Read markers only move forward and never past the last message.
 	MarkConversationRead(ctx context.Context, arg MarkConversationReadParams) (Conversation, error)
@@ -172,6 +179,7 @@ type Querier interface {
 	RemoveListing(ctx context.Context, arg RemoveListingParams) (Listing, error)
 	// Reopens a closed listing or renews an expired one.
 	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
+	ResealListingPrivate(ctx context.Context, arg ResealListingPrivateParams) (int64, error)
 	RestoreListing(ctx context.Context, id uuid.UUID) (Listing, error)
 	RetryMatch(ctx context.Context, arg RetryMatchParams) error
 	ReviewListingReports(ctx context.Context, arg ReviewListingReportsParams) (int64, error)

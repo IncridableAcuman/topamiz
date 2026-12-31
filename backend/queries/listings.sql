@@ -1,6 +1,7 @@
 -- name: CreateListing :one
-INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, search_text)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+-- The ID comes from the application: it is bound into the private details' ciphertext.
+INSERT INTO listings (id, owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details_enc, expires_at, search_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 RETURNING *;
 
 -- name: GetListing :one
@@ -9,7 +10,7 @@ SELECT * FROM listings WHERE id = $1 AND deleted_at IS NULL;
 -- name: UpdateListing :one
 UPDATE listings
 SET title = $2, description = $3, category_id = $4, region_id = $5, place = $6,
-    occurred_on = $7, color = $8, brand = $9, private_details = $10, search_text = $11
+    occurred_on = $7, color = $8, brand = $9, private_details = '', private_details_enc = $10, search_text = $11
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 
@@ -154,3 +155,20 @@ SELECT
   count(*) FILTER (WHERE created_at > now() - interval '7 days')::int                      AS new_7d,
   (SELECT count(DISTINCT listing_id) FROM listing_reports WHERE listing_reports.status = 'open')::int AS reported
 FROM listings WHERE deleted_at IS NULL;
+
+-- name: ListingsWithPlainPrivate :many
+-- Backfill: rows still holding plaintext private details.
+SELECT id, private_details FROM listings WHERE private_details <> '' ORDER BY id LIMIT 200;
+
+-- name: EncryptListingPrivate :execrows
+-- Writes the ciphertext and empties the plaintext only if it did not change meanwhile.
+UPDATE listings SET private_details_enc = @enc, private_details = ''
+WHERE id = @id AND private_details = @plain;
+
+-- name: ListingsSealedPrivate :many
+-- Key rotation: encrypted private details after the given ID (keyset).
+SELECT id, private_details_enc FROM listings
+WHERE private_details_enc IS NOT NULL AND id > @after ORDER BY id LIMIT 500;
+
+-- name: ResealListingPrivate :execrows
+UPDATE listings SET private_details_enc = @new_enc WHERE id = @id AND private_details_enc = @old_enc;
