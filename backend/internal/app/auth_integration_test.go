@@ -28,21 +28,33 @@ func TestRegisterValidationAndPrivilegeEscalation(t *testing.T) {
 		t.Fatalf("role field accepted: %d %s", r.Status, r.Raw)
 	}
 
-	c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": "Ali@Topamiz.uz", "password": testPassword, "full_name": "Ali Valiyev"}), 202)
+	reg := c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": "Ali@Topamiz.uz", "password": testPassword, "full_name": "Ali Valiyev"}), 201)
+	if reg.Body["user"].(map[string]any)["role"] != "user" || reg.Body["access_token"] == "" {
+		t.Fatalf("register should sign in as a plain user: %s", reg.Raw)
+	}
 	var role string
 	if err := e.pool.QueryRow(context.Background(), "SELECT role FROM users WHERE email='ali@topamiz.uz'").Scan(&role); err != nil || role != "user" {
 		t.Fatalf("role=%q err=%v (email must be normalized, role must be user)", role, err)
 	}
 }
 
-func TestRegisterDoesNotRevealExistingAccounts(t *testing.T) {
+func TestRegisterSignsInAndProtectsExistingAccounts(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
 	body := map[string]string{"email": "vali@topamiz.uz", "password": testPassword, "full_name": "Vali Aliyev"}
-	first := c.mustStatus(c.do("POST", "/api/v1/auth/register", body), 202)
-	second := c.mustStatus(c.do("POST", "/api/v1/auth/register", body), 202)
-	if string(first.Raw) != string(second.Raw) {
-		t.Fatalf("responses differ: %s vs %s", first.Raw, second.Raw)
+	first := c.mustStatus(c.do("POST", "/api/v1/auth/register", body), 201)
+	c.access = first.Body["access_token"].(string)
+	if me := c.mustStatus(c.do("GET", "/api/v1/me", nil), 200); me.Body["email_verified"] != false {
+		t.Fatalf("new account must start unverified: %s", me.Raw)
+	}
+	if first.Header.Get("Set-Cookie") == "" {
+		t.Fatal("register must set the refresh cookie")
+	}
+	// Registering an existing email never signs anybody in to that account.
+	other := e.client()
+	second := other.mustStatus(other.do("POST", "/api/v1/auth/register", map[string]string{"email": "vali@topamiz.uz", "password": "boshqaParol9", "full_name": "Hacker"}), 202)
+	if _, ok := second.Body["access_token"]; ok || second.Header.Get("Set-Cookie") != "" {
+		t.Fatalf("existing email must not get a session: %s", second.Raw)
 	}
 	m, _ := e.mail.Last("vali@topamiz.uz")
 	if !strings.Contains(m.Subject, "allaqachon") {
@@ -53,7 +65,7 @@ func TestRegisterDoesNotRevealExistingAccounts(t *testing.T) {
 func TestEmailVerificationFlow(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
-	c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": "a@topamiz.uz", "password": testPassword, "full_name": "Ali Valiyev"}), 202)
+	c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": "a@topamiz.uz", "password": testPassword, "full_name": "Ali Valiyev"}), 201)
 	tok := e.lastToken("a@topamiz.uz")
 
 	c.login("a@topamiz.uz", testPassword)

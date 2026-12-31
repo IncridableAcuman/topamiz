@@ -83,11 +83,17 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	if err := h.svc.Register(r.Context(), RegisterInput{Email: in.Email, Password: in.Password, FullName: in.FullName}); err != nil {
+	t, err := h.svc.Register(r.Context(), RegisterInput{Email: in.Email, Password: in.Password, FullName: in.FullName})
+	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusAccepted, messageResponse{"Tasdiqlash havolasi emailingizga yuborildi"})
+	if t == nil {
+		// Email already registered: the owner got an email; no session.
+		httpx.JSON(w, http.StatusAccepted, messageResponse{"Ushbu email bo'yicha ko'rsatmalarni emailingizga yubordik"})
+		return
+	}
+	h.writeTokensStatus(w, http.StatusCreated, t)
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
@@ -244,13 +250,17 @@ func (h *Handler) revokeOthers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeTokens(w http.ResponseWriter, t *Tokens) {
+	h.writeTokensStatus(w, http.StatusOK, t)
+}
+
+func (h *Handler) writeTokensStatus(w http.ResponseWriter, status int, t *Tokens) {
 	http.SetCookie(w, &http.Cookie{
 		Name: RefreshCookie, Value: t.RefreshToken, Path: cookiePath, Domain: h.cookie.Domain,
 		Expires: t.RefreshExpiresAt, MaxAge: int(time.Until(t.RefreshExpiresAt).Seconds()),
 		HttpOnly: true, Secure: h.cookie.Secure, SameSite: http.SameSiteStrictMode,
 	})
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, authResponse{AccessToken: t.AccessToken, TokenType: "Bearer", ExpiresAt: t.AccessExpiresAt, User: users.ToMe(t.User)})
+	httpx.JSON(w, status, authResponse{AccessToken: t.AccessToken, TokenType: "Bearer", ExpiresAt: t.AccessExpiresAt, User: users.ToMe(t.User)})
 }
 
 func (h *Handler) clearCookie(w http.ResponseWriter) {

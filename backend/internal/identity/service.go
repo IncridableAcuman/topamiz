@@ -112,7 +112,11 @@ type RegisterInput struct {
 // Register always succeeds from the caller's point of view (202) so the
 // endpoint cannot be used to discover registered emails. An existing
 // account owner receives an email telling them they already have an account.
-func (s *Service) Register(ctx context.Context, in RegisterInput) error {
+// Register creates an account and signs it in right away (email is verified
+// later; unverified accounts cannot post). It returns nil tokens when the
+// email is already registered: the owner is notified by email instead and
+// no session is created.
+func (s *Service) Register(ctx context.Context, in RegisterInput) (*Tokens, error) {
 	in.Email = validate.NormalizeEmail(in.Email)
 	v := validate.New()
 	v.Required("full_name", in.FullName)
@@ -120,18 +124,19 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 	v.Email("email", in.Email)
 	v.Password("password", in.Password)
 	if err := v.Err(); err != nil {
-		return err
+		return nil, err
 	}
 
 	hash, err := s.hasher.Hash(in.Password)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var (
 		user     sqlc.User
 		rawToken string
 		existing bool
+		t        *sessionTokens
 	)
 	err = database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: in.Email, PasswordHash: hash, FullName: trimName(in.FullName)})
@@ -146,20 +151,29 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 		if rawToken, err = s.newOneTimeToken(ctx, q, u.ID, purposeVerify, s.cfg.VerifyTTL); err != nil {
 			return err
 		}
-		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(u.ID), Action: audit.AuthRegistered, TargetType: "user", TargetID: u.ID.String()})
+		if err := s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(u.ID), Action: audit.AuthRegistered, TargetType: "user", TargetID: u.ID.String()}); err != nil {
+			return err
+		}
+		if t, err = s.startSession(ctx, q, u); err != nil {
+			return err
+		}
+		if err := q.UpdateUserLastLogin(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(u.ID), Action: audit.AuthLogin, TargetType: "session", TargetID: t.sessionID.String()})
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if existing {
 		if ok, _ := s.allowEmail(ctx, "register-existing:"+in.Email, 3, time.Hour); ok {
 			s.send(ctx, emailAccountExists(in.Email, s.cfg.AppBaseURL))
 		}
-		return nil
+		return nil, nil
 	}
 	s.send(ctx, emailVerify(user.Email, user.FullName, s.link("/verify-email", rawToken)))
-	return nil
+	return &t.Tokens, nil
 }
 
 // ------------------------------------------------------------------- login

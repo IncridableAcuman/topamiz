@@ -209,13 +209,14 @@ func (e *env) lastToken(addr string) string {
 
 const testPassword = "parol2026x"
 
-// registerAndLogin creates a verified user and returns a logged-in client.
+// registerAndLogin creates a verified user and returns a signed-in client.
 func (e *env) registerAndLogin(email, name string) *client {
 	e.t.Helper()
 	c := e.client()
-	c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": email, "password": testPassword, "full_name": name}), 202)
+	// Registration signs the user in (one session); then the email is verified.
+	r := c.mustStatus(c.do("POST", "/api/v1/auth/register", map[string]string{"email": email, "password": testPassword, "full_name": name}), 201)
+	c.access = r.Body["access_token"].(string)
 	c.mustStatus(c.do("POST", "/api/v1/auth/verify-email", map[string]string{"token": e.lastToken(email)}), 200)
-	c.login(email, testPassword)
 	return c
 }
 

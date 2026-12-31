@@ -23,3 +23,4 @@
 | T1 | 2026-12-31 | Dev S3: SeaweedFS (MinIO o'rniga) | MinIO ochiq Docker image'larni tarqatishni to'xtatgan. Kod S3 API'ga yozilgan, production'da istalgan S3-compatible xizmat ishlaydi. |
 | T2 | 2026-12-31 | Access token faqat brauzer xotirasida, refresh — HttpOnly cookie | XSS orqali tokenni o'g'irlab, uzoq saqlash imkoni bo'lmaydi. |
 | T3 | 2026-12-31 | Ommaviy profilda "Ali V." ko'rinishi | To'liq familiya va kontaktlar ommaga chiqmaydi. |
+| T4 | 2026-12-31 | Ro'yxatdan o'tish darhol tizimga kiritadi (email keyin tasdiqlanadi) | Foydalanuvchi so'rovi: ro'yxatdan o'tgach login sahifasiga qaytmaslik. Narxi: band email uchun javob farq qiladi (201 / 202), ya'ni email mavjudligi bilinadi. Yumshatish: IP bo'yicha limit (15 daqiqada 10), band email egasiga xabar boradi, sessiya hech qachon berilmaydi. Tasdiqlanmagan hisob e'lon bera olmaydi. |
