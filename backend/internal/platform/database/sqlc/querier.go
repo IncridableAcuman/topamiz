@@ -6,11 +6,45 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
+	ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (uuid.UUID, error)
+	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
+	CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) (OneTimeToken, error)
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
+	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
+	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// Housekeeping: drop rows that can no longer be used or replay-checked.
+	DeleteExpiredAuthData(ctx context.Context) error
 	GetPlatformSetting(ctx context.Context, key string) (PlatformSetting, error)
+	GetRefreshToken(ctx context.Context, tokenHash string) (GetRefreshTokenRow, error)
+	// Used on every authenticated request: the session must be live and the user active.
+	GetSessionPrincipal(ctx context.Context, arg GetSessionPrincipalParams) (GetSessionPrincipalRow, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
+	InvalidateOneTimeTokens(ctx context.Context, arg InvalidateOneTimeTokensParams) error
+	ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]Session, error)
+	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
 	ListPlatformSettings(ctx context.Context) ([]PlatformSetting, error)
+	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
+	MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, error)
+	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
+	RehashUserPassword(ctx context.Context, arg RehashUserPasswordParams) error
+	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	// Revokes every live session of a user, optionally keeping one (the caller's).
+	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
+	SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmailParams) (User, error)
+	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) (User, error)
+	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
+	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
+	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
+	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -5,13 +5,75 @@
 package sqlc
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
+
+	"github.com/google/uuid"
 )
 
+type AuditLog struct {
+	ID         int64      `json:"id"`
+	ActorID    *uuid.UUID `json:"actor_id"`
+	Action     string     `json:"action"`
+	TargetType string     `json:"target_type"`
+	TargetID   string     `json:"target_id"`
+	Ip         string     `json:"ip"`
+	UserAgent  string     `json:"user_agent"`
+	Metadata   []byte     `json:"metadata"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+type OneTimeToken struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"user_id"`
+	Purpose   string     `json:"purpose"`
+	TokenHash string     `json:"token_hash"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
 type PlatformSetting struct {
-	Key         string             `json:"key"`
-	Value       []byte             `json:"value"`
-	Description string             `json:"description"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	Key         string    `json:"key"`
+	Value       []byte    `json:"value"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type RefreshToken struct {
+	ID        uuid.UUID  `json:"id"`
+	SessionID uuid.UUID  `json:"session_id"`
+	TokenHash string     `json:"token_hash"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+}
+
+type Session struct {
+	ID           uuid.UUID  `json:"id"`
+	UserID       uuid.UUID  `json:"user_id"`
+	UserAgent    string     `json:"user_agent"`
+	Ip           string     `json:"ip"`
+	CreatedAt    time.Time  `json:"created_at"`
+	LastUsedAt   time.Time  `json:"last_used_at"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at"`
+	RevokeReason *string    `json:"revoke_reason"`
+}
+
+type User struct {
+	ID                uuid.UUID  `json:"id"`
+	Email             string     `json:"email"`
+	PasswordHash      string     `json:"password_hash"`
+	FullName          string     `json:"full_name"`
+	Phone             *string    `json:"phone"`
+	PhoneVerifiedAt   *time.Time `json:"phone_verified_at"`
+	EmailVerifiedAt   *time.Time `json:"email_verified_at"`
+	Role              string     `json:"role"`
+	Status            string     `json:"status"`
+	AvatarKey         *string    `json:"avatar_key"`
+	LastLoginAt       *time.Time `json:"last_login_at"`
+	PasswordChangedAt time.Time  `json:"password_changed_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }

@@ -1,0 +1,77 @@
+// Package audit writes append-only audit records for security,
+// administrative and financial events.
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+
+	"github.com/google/uuid"
+
+	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
+	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+)
+
+// Action names are stable identifiers: "<domain>.<event>".
+const (
+	AuthRegistered          = "auth.registered"
+	AuthLogin               = "auth.login"
+	AuthLoginFailed         = "auth.login_failed"
+	AuthLoginLocked         = "auth.login_locked"
+	AuthLogout              = "auth.logout"
+	AuthRefreshReuse        = "auth.refresh_reuse_detected"
+	AuthEmailVerified       = "auth.email_verified"
+	AuthPasswordResetReq    = "auth.password_reset_requested"
+	AuthPasswordReset       = "auth.password_reset"
+	AuthPasswordChanged     = "auth.password_changed"
+	AuthSessionRevoked      = "auth.session_revoked"
+	AuthOtherSessionsRevoke = "auth.other_sessions_revoked"
+	UserProfileUpdated      = "user.profile_updated"
+	UserAvatarUpdated       = "user.avatar_updated"
+	AdminUserRoleChanged    = "admin.user_role_changed"
+	AdminUserStatusChanged  = "admin.user_status_changed"
+)
+
+type Entry struct {
+	ActorID    *uuid.UUID
+	Action     string
+	TargetType string
+	TargetID   string
+	Metadata   map[string]any
+}
+
+type Recorder struct {
+	log *slog.Logger
+}
+
+func NewRecorder(log *slog.Logger) *Recorder { return &Recorder{log: log} }
+
+// Record inserts e using q, so callers can make it part of their transaction.
+// Client IP and User-Agent are taken from ctx.
+func (r *Recorder) Record(ctx context.Context, q sqlc.Querier, e Entry) error {
+	meta := []byte("{}")
+	if len(e.Metadata) > 0 {
+		b, err := json.Marshal(e.Metadata)
+		if err != nil {
+			return err
+		}
+		meta = b
+	}
+	c := httpx.ClientFrom(ctx)
+	return q.InsertAuditLog(ctx, sqlc.InsertAuditLogParams{
+		ActorID: e.ActorID, Action: e.Action, TargetType: e.TargetType, TargetID: e.TargetID,
+		Ip: c.IP, UserAgent: c.UserAgent, Metadata: meta,
+	})
+}
+
+// RecordBestEffort logs instead of failing when the audit insert fails.
+// Use only outside transactions for events that must not block the user
+// (e.g. failed login attempts).
+func (r *Recorder) RecordBestEffort(ctx context.Context, q sqlc.Querier, e Entry) {
+	if err := r.Record(ctx, q, e); err != nil {
+		r.log.ErrorContext(ctx, "audit write failed", "action", e.Action, "err", err)
+	}
+}
+
+func Ptr(id uuid.UUID) *uuid.UUID { return &id }

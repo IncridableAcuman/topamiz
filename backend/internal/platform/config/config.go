@@ -27,6 +27,44 @@ type Config struct {
 	Redis    RedisConfig
 	Log      LogConfig
 	CORS     CORSConfig
+	Auth     AuthConfig
+	SMTP     SMTPConfig
+	S3       S3Config
+	// AppBaseURL is the public web app URL used in email links.
+	AppBaseURL string
+	// TrustProxy enables X-Forwarded-For / X-Real-IP handling. Enable only
+	// behind a reverse proxy that overwrites these headers.
+	TrustProxy bool
+}
+
+type AuthConfig struct {
+	JWTSecret     []byte
+	JWTIssuer     string
+	AccessTTL     time.Duration
+	RefreshTTL    time.Duration
+	SessionMaxAge time.Duration
+	CookieSecure  bool
+	CookieDomain  string
+	Argon2Memory  uint32 // KiB
+	Argon2Time    uint32
+	Argon2Threads uint8
+}
+
+type SMTPConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+}
+
+type S3Config struct {
+	Endpoint  string
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	UseSSL    bool
 }
 
 type HTTPConfig struct {
@@ -87,6 +125,45 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		CORS: CORSConfig{
 			AllowedOrigins: l.list("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173"}),
 		},
+		Auth: AuthConfig{
+			JWTSecret:     []byte(l.required("JWT_SECRET")),
+			JWTIssuer:     l.str("JWT_ISSUER", "topamiz"),
+			AccessTTL:     l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
+			RefreshTTL:    l.dur("REFRESH_TOKEN_TTL", 30*24*time.Hour),
+			SessionMaxAge: l.dur("SESSION_MAX_AGE", 90*24*time.Hour),
+			CookieSecure:  l.bool("COOKIE_SECURE", true),
+			CookieDomain:  l.str("COOKIE_DOMAIN", ""),
+			Argon2Memory:  uint32(l.int("ARGON2_MEMORY_KIB", 64*1024)),
+			Argon2Time:    uint32(l.int("ARGON2_ITERATIONS", 3)),
+			Argon2Threads: uint8(l.int("ARGON2_PARALLELISM", 2)),
+		},
+		SMTP: SMTPConfig{
+			Host:     l.str("SMTP_HOST", "localhost"),
+			Port:     l.int("SMTP_PORT", 1025),
+			Username: l.str("SMTP_USERNAME", ""),
+			Password: l.str("SMTP_PASSWORD", ""),
+			From:     l.str("SMTP_FROM", "TOPAMIZ <no-reply@topamiz.uz>"),
+		},
+		S3: S3Config{
+			Endpoint:  l.str("S3_ENDPOINT", "localhost:9000"),
+			Region:    l.str("S3_REGION", "us-east-1"),
+			Bucket:    l.str("S3_BUCKET", "topamiz"),
+			AccessKey: l.required("S3_ACCESS_KEY"),
+			SecretKey: l.required("S3_SECRET_KEY"),
+			UseSSL:    l.bool("S3_USE_SSL", false),
+		},
+		AppBaseURL: strings.TrimRight(l.str("APP_BASE_URL", "http://localhost:5173"), "/"),
+		TrustProxy: l.bool("TRUST_PROXY", false),
+	}
+
+	if len(cfg.Auth.JWTSecret) > 0 && len(cfg.Auth.JWTSecret) < 32 {
+		l.errs = append(l.errs, errors.New("JWT_SECRET: must be at least 32 bytes"))
+	}
+	if cfg.Auth.AccessTTL > time.Hour {
+		l.errs = append(l.errs, errors.New("ACCESS_TOKEN_TTL: must not exceed 1h"))
+	}
+	if cfg.Auth.RefreshTTL > cfg.Auth.SessionMaxAge {
+		l.errs = append(l.errs, errors.New("REFRESH_TOKEN_TTL: must not exceed SESSION_MAX_AGE"))
 	}
 
 	switch cfg.Env {
@@ -95,6 +172,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		l.errs = append(l.errs, fmt.Errorf("APP_ENV: unsupported value %q", cfg.Env))
 	}
 	if cfg.Env == EnvProduction {
+		if !cfg.Auth.CookieSecure {
+			l.errs = append(l.errs, errors.New("COOKIE_SECURE: must be true in production"))
+		}
+		if cfg.Auth.Argon2Memory < 19*1024 {
+			l.errs = append(l.errs, errors.New("ARGON2_MEMORY_KIB: at least 19456 in production"))
+		}
 		for _, o := range cfg.CORS.AllowedOrigins {
 			if o == "*" {
 				l.errs = append(l.errs, errors.New("CORS_ALLOWED_ORIGINS: wildcard is not allowed in production"))
@@ -148,6 +231,19 @@ func (l *loader) int(key string, def int) int {
 		return def
 	}
 	return n
+}
+
+func (l *loader) bool(key string, def bool) bool {
+	v, ok := l.get(key)
+	if !ok {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("%s: invalid boolean %q", key, v))
+		return def
+	}
+	return b
 }
 
 func (l *loader) dur(key string, def time.Duration) time.Duration {
