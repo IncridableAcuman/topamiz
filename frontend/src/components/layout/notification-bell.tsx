@@ -6,11 +6,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/components/ui/skeleton'
 import { type AppNotification, type MatchNotificationData, useMarkRead, useNotifications, useUnreadCount } from '@/features/notifications/hooks'
 import { useLanguage } from '@/i18n'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatUZS } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-type ClaimData = { claim_id: string; listing_title: string }
-const isClaim = (n: AppNotification): n is AppNotification & { data: ClaimData } => n.kind.startsWith('claim.') || n.kind.startsWith('dispute.')
+type ClaimData = { claim_id: string; listing_title: string; amount?: number }
+const isClaim = (n: AppNotification): n is AppNotification & { data: ClaimData } => /^(claim|dispute|reward|payment)\./.test(n.kind)
 const CLAIM_TEXT = {
   'claim.new': 'notifications.claimNew',
   'claim.info_requested': 'notifications.claimInfo',
@@ -21,6 +21,13 @@ const CLAIM_TEXT = {
   'claim.expired': 'notifications.claimExpired',
   'dispute.opened': 'notifications.disputeOpened',
   'dispute.resolved': 'notifications.disputeResolved',
+  'reward.offered': 'notifications.rewardOffered',
+  'reward.agreed': 'notifications.rewardAgreed',
+  'reward.waived': 'notifications.rewardWaived',
+  'reward.cancelled': 'notifications.rewardCancelled',
+  'payment.paid': 'notifications.paymentPaid',
+  'payment.refund_requested': 'notifications.paymentRefundRequested',
+  'payment.refunded': 'notifications.paymentRefunded',
 } as const satisfies Record<string, string>
 type ClaimKind = keyof typeof CLAIM_TEXT
 const CLAIM_TEXT_BY: Record<string, (typeof CLAIM_TEXT)[ClaimKind] | undefined> = CLAIM_TEXT
@@ -84,7 +91,7 @@ export function NotificationBell() {
                     {isMatch(n)
                       ? t(n.data.other_kind === 'found' ? 'notifications.matchLost' : 'notifications.matchFound', { listing: n.data.listing_title, other: n.data.other_title })
                       : isClaim(n) && CLAIM_TEXT_BY[n.kind]
-                        ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title })
+                        ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title, amount: n.data.amount != null ? formatUZS(n.data.amount) : '' })
                         : t('notifications.generic')}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">

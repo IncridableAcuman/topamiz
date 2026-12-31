@@ -11,6 +11,7 @@ const TABS = [
   { to: '/account/listings', label: 'listings.mine.tab', end: false },
   { to: '/account/matches', label: 'matching.pageTitle', end: false },
   { to: '/account/claims', label: 'claims.pageTitle', end: false },
+  { to: '/account/payments', label: 'payments.pageTitle', end: false },
   { to: '/account/security', label: 'account.tabSecurity', end: false },
 ] as const
 

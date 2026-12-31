@@ -5,7 +5,10 @@ import { HomePage } from '@/pages/home/home-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 import {
   AccountLayout,
+  AdminPaymentsPage,
   BrowsePage,
+  PaymentPage,
+  PaymentsPage,
   ClaimDetailPage,
   ClaimFormPage,
   DisputeDetailPage,
@@ -34,6 +37,8 @@ export const routes: RouteObject[] = [
       { path: 'claims/:id', element: <RequireAuth><ClaimDetailPage /></RequireAuth> },
       { path: 'admin/disputes', element: <RequireStaff><DisputesPage /></RequireStaff> },
       { path: 'admin/disputes/:id', element: <RequireStaff><DisputeDetailPage /></RequireStaff> },
+      { path: 'admin/payments', element: <RequireStaff><AdminPaymentsPage /></RequireStaff> },
+      { path: 'payments/:id', element: <RequireAuth><PaymentPage /></RequireAuth> },
 
       { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'register', element: <GuestOnly><RegisterPage /></GuestOnly> },
@@ -50,6 +55,7 @@ export const routes: RouteObject[] = [
           { path: 'listings', element: <MyListingsPage /> },
           { path: 'matches', element: <MyMatchesPage /> },
           { path: 'claims', element: <MyClaimsPage /> },
+          { path: 'payments', element: <PaymentsPage /> },
           { path: 'security', element: <SecurityPage /> },
         ],
       },

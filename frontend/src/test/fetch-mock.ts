@@ -79,6 +79,25 @@ export function makeClaim(over: Record<string, unknown> = {}) {
   }
 }
 
+export function makeReward(over: Record<string, unknown> = {}) {
+  return {
+    id: null, claim_id: 'c1', role: 'owner', status: 'none', amount: null, proposed_by: null, rounds: 0, max_rounds: 10,
+    commission_bps: 1000, commission: null, finder_amount: null, agreed_at: null, events: [], payment: null,
+    can: { offer: false, accept: false, waive: false, cancel: false, pay: false },
+    payments_enabled: true, min_amount: 100_000, max_amount: 5_000_000_000,
+    ...over,
+  }
+}
+
+export function makePayment(over: Record<string, unknown> = {}) {
+  return {
+    id: 'p1', claim_id: 'c1', listing_title: 'Samsung S23 topildi', role: 'payer', provider: 'payme', status: 'pending',
+    amount: 10_000_000, commission: 1_000_000, finder_amount: 9_000_000, payout_status: 'none',
+    paid_at: null, refunded_at: null, created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z',
+    ...over,
+  }
+}
+
 export const page = (items: unknown[], has_more = false, p = 1) => ({ items, page: p, has_more })
 
 export const authResponse = (token = 'access-1', user = ME) => ({ access_token: token, token_type: 'Bearer', expires_at: '2099-01-01T00:00:00Z', user })
@@ -116,6 +135,7 @@ function fallback(key: string): Handler | undefined {
   if (/^GET \/api\/v1\/listings\/[^/]+\/claim-eligibility$/.test(key)) return () => json(200, { can_claim: true, questions: [], lost_listings: [] })
   if (/^GET \/api\/v1\/listings\/[^/]+\/questions$/.test(key)) return () => json(200, { questions: [] })
   if (/^GET \/api\/v1\/listings\/[^/]+\/claims$/.test(key)) return () => json(200, { items: [] })
+  if (/^GET \/api\/v1\/claims\/[^/]+\/reward$/.test(key)) return () => json(200, makeReward())
   if (key === 'GET /api/v1/me/notifications/unread-count') return () => json(200, { unread: 0 })
   if (key === 'GET /api/v1/listings/stats/regions') return () => json(200, { items: [] })
   return undefined

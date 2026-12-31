@@ -21,4 +21,7 @@ export const ClaimDetailPage = lazy(() => import('@/pages/claims/claim-detail-pa
 export const MyClaimsPage = lazy(() => import('@/pages/account/my-claims-page').then((m) => ({ default: m.MyClaimsPage })))
 export const DisputesPage = lazy(() => import('@/pages/admin/disputes-page').then((m) => ({ default: m.DisputesPage })))
 export const DisputeDetailPage = lazy(() => import('@/pages/admin/dispute-detail-page').then((m) => ({ default: m.DisputeDetailPage })))
+export const PaymentPage = lazy(() => import('@/pages/payments/payment-page').then((m) => ({ default: m.PaymentPage })))
+export const PaymentsPage = lazy(() => import('@/pages/account/payments-page').then((m) => ({ default: m.PaymentsPage })))
+export const AdminPaymentsPage = lazy(() => import('@/pages/admin/payments-page').then((m) => ({ default: m.AdminPaymentsPage })))
 export const MyListingsPage = lazy(() => import('@/pages/account/my-listings-page').then((m) => ({ default: m.MyListingsPage })))

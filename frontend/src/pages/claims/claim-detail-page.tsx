@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ClaimBody, ClaimTimeline, DisputeCard } from '@/components/claims/claim-body'
 import { ApproveDialog, AskDialog, CancelDialog, DisputeDialog, RejectDialog } from '@/components/claims/claim-dialogs'
 import { ClaimStatusBadge } from '@/components/claims/claim-status-badge'
+import { RewardPanel } from '@/components/rewards/reward-panel'
 import { EmptyState } from '@/components/empty-state'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -167,6 +168,12 @@ function ClaimView({ claim: c }: { claim: Claim }) {
       {!c.decision_reason && c.decision_note && <p className="mt-4 rounded-xl border bg-card p-4 text-sm text-muted-foreground">{c.decision_note}</p>}
 
       {c.can.answer && <AnswerForm claim={c} />}
+
+      {(c.status === 'approved' || c.status === 'rejected') && (
+        <div className="mt-6">
+          <RewardPanel claimId={c.id} />
+        </div>
+      )}
 
       <div className="mt-6">
         <ClaimBody claim={c} />
