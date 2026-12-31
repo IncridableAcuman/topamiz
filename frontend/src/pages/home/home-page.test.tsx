@@ -1,14 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { json, mockApi } from '@/test/fetch-mock'
 import { renderApp } from '@/test/render'
 
 function mockMeta(ok = true) {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-    ok
-      ? new Response(JSON.stringify({ name: 'TOPAMIZ', version: '1.2.3', region: 'UZ', currency: 'UZS', locales: ['uz'] }), { status: 200 })
-      : new Response('', { status: 503 }),
-  )
+  return mockApi(ok ? {} : { 'GET /api/v1/meta': () => json(503) })
 }
 
 describe('HomePage', () => {

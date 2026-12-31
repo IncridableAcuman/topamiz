@@ -28,10 +28,46 @@ type ErrorEnvelope = {
 export type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown
   timeoutMs?: number
+  /** Don't attach the access token or try to refresh on 401 (auth endpoints). */
+  skipAuth?: boolean
+}
+
+/**
+ * Hooks installed by the auth feature. Kept as late-bound callbacks so this
+ * module has no dependency on the auth store.
+ */
+export type AuthHooks = {
+  getToken: () => string | null
+  /** Single-flight refresh; resolves to a new access token or null. */
+  refresh: () => Promise<string | null>
+  /** Called when a request is rejected and the session cannot be refreshed. */
+  onExpired: () => void
+}
+
+let authHooks: AuthHooks | null = null
+
+export function configureAuth(hooks: AuthHooks | null) {
+  authHooks = hooks
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { body, timeoutMs = 15_000, headers, signal, ...init } = opts
+  const token = opts.skipAuth ? null : (authHooks?.getToken() ?? null)
+  try {
+    return await rawRequest<T>(path, opts, token)
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401 || opts.skipAuth || !authHooks || !token) throw err
+    const fresh = await authHooks.refresh()
+    if (!fresh) {
+      authHooks.onExpired()
+      throw err
+    }
+    return rawRequest<T>(path, opts, fresh)
+  }
+}
+
+async function rawRequest<T>(path: string, opts: RequestOptions, token: string | null): Promise<T> {
+  const { body, timeoutMs = 15_000, headers, signal, skipAuth: _skip, ...init } = opts
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), timeoutMs)
   signal?.addEventListener('abort', () => controller.abort(signal.reason), { once: true })
@@ -44,10 +80,13 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        // Lets the API distinguish our requests from cross-site form posts (CSRF).
+        'X-Requested-With': 'topamiz',
+        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     })
   } catch (err) {
     if (err instanceof DOMException && (err.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError')) {

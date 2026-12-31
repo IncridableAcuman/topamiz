@@ -1,11 +1,16 @@
-import { Menu, Plus } from 'lucide-react'
+import { LogOut, Menu, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useLogout } from '@/features/auth/hooks'
+import { useAuthStore } from '@/features/auth/store'
+import { UserAvatar } from '@/features/auth/user-avatar'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
 import { NAV_ITEMS } from './nav-items'
+import { UserMenu } from './user-menu'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
@@ -15,6 +20,8 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false)
+  const { status, user } = useAuthStore()
+  const logout = useLogout()
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70">
@@ -32,13 +39,19 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto hidden items-center gap-2 md:flex">
-          <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'lg' })}>
-            Kirish
-          </Link>
+        <div className="ml-auto hidden items-center gap-3 md:flex">
           <Link to="/post" className={cn(buttonVariants({ size: 'lg' }), 'px-3.5')}>
             <Plus aria-hidden /> E'lon berish
           </Link>
+          {status === 'loading' ? (
+            <Skeleton className="size-9 rounded-full" />
+          ) : user ? (
+            <UserMenu user={user} />
+          ) : (
+            <Link to="/login" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+              Kirish
+            </Link>
+          )}
         </div>
 
         <Sheet open={open} onOpenChange={setOpen}>
@@ -58,12 +71,34 @@ export function SiteHeader() {
               ))}
             </nav>
             <div className="mt-auto flex flex-col gap-2 p-4">
+              {user && (
+                <Link to="/account" onClick={() => setOpen(false)} className="mb-2 flex items-center gap-3 rounded-xl border border-border p-3">
+                  <UserAvatar user={user} className="size-10" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{user.full_name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">Profil va sozlamalar</span>
+                  </span>
+                </Link>
+              )}
               <Link to="/post" onClick={() => setOpen(false)} className={buttonVariants({ size: 'lg' })}>
                 <Plus aria-hidden /> E'lon berish
               </Link>
-              <Link to="/login" onClick={() => setOpen(false)} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-                Kirish
-              </Link>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    logout.mutate()
+                  }}
+                  className={buttonVariants({ variant: 'outline', size: 'lg', className: 'text-destructive' })}
+                >
+                  <LogOut aria-hidden /> Chiqish
+                </button>
+              ) : (
+                <Link to="/login" onClick={() => setOpen(false)} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+                  Kirish
+                </Link>
+              )}
             </div>
           </SheetContent>
         </Sheet>
