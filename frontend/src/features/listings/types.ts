@@ -1,3 +1,4 @@
+import type { ListingReportReason } from '@/features/admin/types'
 import type { PublicProfile } from '@/features/auth/types'
 import type { Names } from '@/features/catalog/catalog'
 
@@ -30,6 +31,10 @@ export type Listing = {
   private_details?: string
   close_reason?: CloseReason | null
   closed_at?: string | null
+  /** Moderator removal: shown to the owner (and staff) only. */
+  removed_reason?: ListingReportReason | null
+  removed_note?: string | null
+  removed_at?: string | null
 }
 
 export type ListingPage = { items: Listing[]; page: number; has_more: boolean }

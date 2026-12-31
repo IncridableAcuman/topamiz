@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { StaffChat } from '@/components/admin/staff-chat'
 import { useInvestigate, useResolve, useStaffDispute } from '@/features/claims/hooks'
 import { cn } from '@/lib/utils'
 
@@ -79,6 +80,7 @@ export function DisputeDetailPage() {
           </Button>
         </form>
       )}
+      <StaffChat claimId={c.id} />
     </section>
   )
 }

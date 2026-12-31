@@ -1,4 +1,4 @@
-import { Gavel, Inbox, Landmark, LayoutList, LogOut, Receipt, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { Gauge, Inbox, LayoutList, LogOut, Receipt, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -39,13 +39,8 @@ export function UserMenu({ user }: { user: Me }) {
           <Receipt aria-hidden /> {t('payments.pageTitle')}
         </DropdownMenuItem>
         {(user.role === 'moderator' || user.role === 'admin') && (
-          <DropdownMenuItem onClick={() => navigate('/admin/disputes')}>
-            <Gavel aria-hidden /> {t('staff.disputesTitle')}
-          </DropdownMenuItem>
-        )}
-        {(user.role === 'moderator' || user.role === 'admin') && (
-          <DropdownMenuItem onClick={() => navigate('/admin/payments')}>
-            <Landmark aria-hidden /> {t('staffPay.title')}
+          <DropdownMenuItem onClick={() => navigate('/admin')}>
+            <Gauge aria-hidden /> {t('admin.menu')}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => navigate('/account/security')}>

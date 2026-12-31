@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Gallery } from '@/components/listings/gallery'
 import { KindBadge } from '@/components/listings/kind-badge'
 import { ListingOwnerActions } from '@/components/listings/listing-actions'
+import { ReportListing } from '@/components/listings/report-listing'
 import { StatusBadge } from '@/components/listings/status-badge'
 import { ListingMatches, SimilarListings } from '@/components/matching/listing-matches'
 import { ClaimCta, ListingClaimsPanel } from '@/components/claims/listing-claims'
@@ -68,11 +69,22 @@ function ListingView({ listing }: { listing: Listing }) {
         <ArrowLeft className="size-4" aria-hidden /> {t('listings.detail.back')}
       </button>
 
-      {status !== 'active' && (
-        <div role="status" className="mt-5 flex items-center gap-3 rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm">
-          <AlertTriangle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {t(`listings.detail.${status}Banner`)}
+      {status === 'removed' && listing.is_owner && listing.removed_reason ? (
+        <div role="status" className="mt-5 flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+          <div>
+            <p className="font-medium">{t('admin.removedOwnerTitle', { reason: t(`admin.reason_${listing.removed_reason}`) })}</p>
+            {listing.removed_note && <p className="mt-1 text-muted-foreground">{listing.removed_note}</p>}
+            <p className="mt-1 text-xs text-muted-foreground">{t('admin.removedOwnerHint')}</p>
+          </div>
         </div>
+      ) : (
+        status !== 'active' && (
+          <div role="status" className="mt-5 flex items-center gap-3 rounded-xl border border-border bg-muted/60 px-4 py-3 text-sm">
+            <AlertTriangle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {t(`listings.detail.${status}Banner`)}
+          </div>
+        )
       )}
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -188,6 +200,11 @@ function ListingView({ listing }: { listing: Listing }) {
               </li>
             )}
           </ul>
+          {!listing.is_owner && status !== 'removed' && (
+            <div className="text-center">
+              <ReportListing listing={listing} />
+            </div>
+          )}
         </aside>
       </div>
       {listing.is_owner && listing.kind === 'found' && <ListingClaimsPanel listing={listing} />}

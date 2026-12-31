@@ -33,9 +33,13 @@ const CLAIM_TEXT = {
   'handover.handed_over': 'notifications.handoverHandedOver',
   'handover.completed': 'notifications.handoverCompleted',
   'handover.code_locked': 'notifications.handoverCodeLocked',
+  'handover.reminder': 'notifications.handoverReminder',
 } as const satisfies Record<string, string>
 type ClaimKind = keyof typeof CLAIM_TEXT
 const CLAIM_TEXT_BY: Record<string, (typeof CLAIM_TEXT)[ClaimKind] | undefined> = CLAIM_TEXT
+
+type ListingData = { listing_id: string; listing_title: string; reason?: string }
+const isListing = (n: AppNotification): n is AppNotification & { data: ListingData } => n.kind === 'listing.removed' || n.kind === 'listing.restored'
 
 const isMatch = (n: AppNotification): n is AppNotification & { data: MatchNotificationData } => n.kind === 'match.new'
 
@@ -54,6 +58,7 @@ export function NotificationBell() {
     if (isMatch(n)) navigate(`/matches/${n.data.match_id}`)
     else if (isMessage(n)) navigate(`/messages/${n.data.conversation_id}`)
     else if (isClaim(n)) navigate(`/claims/${n.data.claim_id}`)
+    else if (isListing(n)) navigate(`/listings/${n.data.listing_id}`)
   }
 
   return (
@@ -98,6 +103,8 @@ export function NotificationBell() {
                       ? t(n.data.other_kind === 'found' ? 'notifications.matchLost' : 'notifications.matchFound', { listing: n.data.listing_title, other: n.data.other_title })
                       : isMessage(n)
                         ? t('notifications.messageNew', { listing: n.data.listing_title })
+                        : isListing(n)
+                        ? t(n.kind === 'listing.removed' ? 'notifications.listingRemoved' : 'notifications.listingRestored', { listing: n.data.listing_title })
                         : isClaim(n) && CLAIM_TEXT_BY[n.kind]
                         ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title, amount: n.data.amount != null ? formatUZS(n.data.amount) : '' })
                         : t('notifications.generic')}
