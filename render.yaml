@@ -46,9 +46,10 @@ services:
         value: "3"
       - key: GOMEMLIMIT
         value: 400MiB
-      # Becomes admin once this address verifies its email (audited).
+      # Main admin email(s), comma-separated: becomes admin once the address
+      # verifies its email (audited). Kept out of the repo: entered in Render.
       - key: BOOTSTRAP_ADMIN_EMAILS
-        value: abdusharipovizzat03@gmail.com
+        sync: false
 
       # Neon: the DIRECT connection string (host without "-pooler"), sslmode=require.
       - key: DATABASE_URL

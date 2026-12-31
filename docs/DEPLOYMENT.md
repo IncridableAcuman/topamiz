@@ -78,6 +78,7 @@ Tranzaksion email provayderi (masalan Brevo, Mailgun, Postmark, Amazon SES, yoki
    | `DATA_ENCRYPTION_KEY` | `openssl rand -base64 32`. Uni **o'zingiz** yarating va oflayn nusxasini saqlang (parol menejeri + qog'oz/seyf). Render'ga generatsiya qildirmang |
    | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | 2-bo'limdan |
    | `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | 3-bo'limdan |
+   | `BOOTSTRAP_ADMIN_EMAILS` | Asosiy admin emaili (5-bo'lim) |
 
    `JWT_SECRET`ni Render o'zi yaratadi (`generateValue`). `REDIS_URL` Key Value'dan avtomatik keladi.
 4. **Apply**. Birinchi build ~3–5 daqiqa. Health check: `/readyz` 200 qaytarishi kerak (Postgres, Redis, S3).
@@ -86,7 +87,7 @@ Tranzaksion email provayderi (masalan Brevo, Mailgun, Postmark, Amazon SES, yoki
 
 ## 5. Asosiy admin
 
-`render.yaml`da `BOOTSTRAP_ADMIN_EMAILS=abdusharipovizzat03@gmail.com`.
+`BOOTSTRAP_ADMIN_EMAILS` repoda yo'q: Blueprint qo'llanganda Render uni so'raydi (`sync: false`). Asosiy admin emailini shu yerga kiriting (bir nechta bo'lsa vergul bilan).
 
 1. Deploydan keyin shu email bilan saytda **ro'yxatdan o'ting**.
 2. Kelgan xatdagi havola orqali emailni **tasdiqlang**. Shu zahoti hisob `admin` bo'ladi va audit jurnaliga
@@ -159,7 +160,7 @@ curl -sI https://topamiz.onrender.com/ | grep -i -E 'strict-transport|content-se
 | `S3_USE_SSL` | `false` | `true` | Production'da majburiy |
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | secret / `587` | STARTTLS |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | bo'sh / bo'sh / `TOPAMIZ <no-reply@topamiz.uz>` | secret | |
-| `BOOTSTRAP_ADMIN_EMAILS` | bo'sh | asosiy admin emaili | Email tasdiqlangach admin |
+| `BOOTSTRAP_ADMIN_EMAILS` | bo'sh | secret | Email tasdiqlangach admin |
 | `RATE_LIMIT_MULTIPLIER` | `1` | `1` | Faqat E2E/yuklama testi uchun; production'da 1 |
 | `MATCH_WEIGHTS` / `MATCH_MIN_SCORE` / `MATCH_EMAIL_SCORE` | standart / 50 / 70 | standart | T9–T11 |
 | `CLAIM_REVIEW_TTL` / `CLAIM_ANSWER_TTL` | 336h / 168h | standart | T17 |
