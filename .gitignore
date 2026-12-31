@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.local
+node_modules/
+dist/
+coverage/
+backend/bin/
+backend/coverage.out
+frontend/test-results/
+frontend/playwright-report/
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,95 @@
+openapi: 3.1.0
+info:
+  title: TOPAMIZ API
+  version: 0.1.0
+  description: |
+    Lost & Found marketplace API. All business endpoints live under `/api/v1`.
+    Money amounts are integers in tiyin (1 UZS = 100 tiyin).
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: system
+    description: Health and platform metadata
+paths:
+  /healthz:
+    get:
+      tags: [system]
+      summary: Liveness probe
+      operationId: getLiveness
+      responses:
+        "200":
+          description: Process is running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /readyz:
+    get:
+      tags: [system]
+      summary: Readiness probe (PostgreSQL, Redis)
+      operationId: getReadiness
+      responses:
+        "200":
+          description: All dependencies reachable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: At least one dependency unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/meta:
+    get:
+      tags: [system]
+      summary: Public platform metadata
+      operationId: getMeta
+      responses:
+        "200":
+          description: Platform metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        version: { type: string }
+        checks:
+          type: object
+          additionalProperties: { type: string, enum: [ok, unavailable] }
+    Meta:
+      type: object
+      required: [name, version, region, currency, locales]
+      properties:
+        name: { type: string, example: TOPAMIZ }
+        version: { type: string }
+        region: { type: string, example: UZ }
+        currency: { type: string, example: UZS }
+        locales:
+          type: array
+          items: { type: string }
+          example: [uz, ru]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: not_found }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+        request_id: { type: string }
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
