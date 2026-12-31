@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -26,8 +26,10 @@ tags:
     description: Explainable lost↔found suggestions (algorithmic, not proof of ownership)
   - name: notifications
     description: In-app notifications (polling; WebSocket push in Phase 6)
+  - name: claims
+    description: Ownership claims, private verification questions, finder review and disputes
   - name: admin
-    description: User administration (moderator/admin)
+    description: User, dispute and flagged-claim administration (moderator/admin)
 security: []
 paths:
   /healthz:
@@ -559,6 +561,328 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/listings/{id}/questions:
+    get:
+      tags: [claims]
+      summary: The found listing's private verification questions (owner only)
+      description: Claimants see the questions only through claim-eligibility; anyone else gets 404.
+      operationId: getListingQuestions
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Questions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [claims]
+      summary: Replace the verification questions (owner of a found listing, audited)
+      operationId: setListingQuestions
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/QuestionsInput" } } }
+      responses:
+        "200": { $ref: "#/components/responses/Questions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/listings/{id}/claim-eligibility:
+    get:
+      tags: [claims]
+      summary: Can I claim this found listing? Returns its questions and my lost listings
+      description: >-
+        `reason` is an error code when `can_claim` is false: `own_listing`, `not_claimable`, `claim_exists`
+        (with `open_claim_id`), `claim_rejected_before`, `claim_attempts_exhausted`, `claims_blocked`, `item_claimed`.
+        `score` is the stored algorithmic suggestion score, a hint only.
+      operationId: getClaimEligibility
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Eligibility, content: { application/json: { schema: { $ref: "#/components/schemas/Eligibility" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/listings/{id}/claims:
+    get:
+      tags: [claims]
+      summary: Claims on my found listing (finder only)
+      operationId: listListingClaims
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/ClaimSummaries" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [claims]
+      summary: Submit an ownership claim
+      description: >-
+        Answers and proof are encrypted at rest and shown only to the claimant, the finder and audited staff.
+        Never on your own listing (`own_listing` 403); one open claim per listing (`claim_exists`); two attempts per
+        listing; at most 5 claims per 7 days (`rate_limited`); blocked after 5 rejections in 30 days (`claims_blocked`).
+        Risk flags are warnings for the finder, never automatic decisions. Rate limited per IP (20/h).
+      operationId: submitClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers, proof]
+              properties:
+                answers: { type: array, items: { type: string, minLength: 1, maxLength: 500 }, description: "One per question, in order" }
+                proof: { type: string, minLength: 20, maxLength: 2000 }
+                lost_listing_id: { type: [string, "null"], format: uuid, description: One of my own lost listings }
+      responses:
+        "201": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/me/claims:
+    get:
+      tags: [claims]
+      summary: My claims — sent (as claimant) or received (as finder)
+      operationId: listMyClaims
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: role, in: query, schema: { type: string, enum: [sent, received], default: sent } }
+      responses:
+        "200": { $ref: "#/components/responses/ClaimSummaries" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/me/disputes:
+    get:
+      tags: [claims]
+      summary: Disputes on my claims
+      operationId: listMyDisputes
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Newest first
+          content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Dispute" } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/claims/{id}:
+    get:
+      tags: [claims]
+      summary: One claim, as its claimant or finder
+      description: Anyone else gets 404. Risk flags and the finder's private details are shown only to the finder.
+      operationId: getClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/claims/{id}/questions:
+    post:
+      tags: [claims]
+      summary: Ask follow-up questions (finder; up to 3 rounds of 1–3 questions)
+      operationId: askClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/QuestionsInput" } } }
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/claims/{id}/answers:
+    post:
+      tags: [claims]
+      summary: Answer the open follow-up questions (claimant)
+      operationId: answerClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    required: [position, answer]
+                    properties:
+                      position: { type: integer }
+                      answer: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/claims/{id}/approve:
+    post:
+      tags: [claims]
+      summary: Approve (finder, audited)
+      description: Other open claims on the listing are rejected with `other_approved`; the suggestion, if any, becomes confirmed.
+      operationId: approveClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 500 } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/claims/{id}/reject:
+    post:
+      tags: [claims]
+      summary: Reject with a reason (finder, audited)
+      operationId: rejectClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [wrong_answers, insufficient_proof, suspicious, other] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/claims/{id}/cancel:
+    post:
+      tags: [claims]
+      summary: Withdraw my open claim (claimant)
+      operationId: cancelClaim
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Claim" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/claims/{id}/disputes:
+    post:
+      tags: [claims]
+      summary: Open a dispute on a decided claim
+      description: >-
+        Only approved or rejected claims, one open dispute per claim. Claimant reasons: `wrongly_rejected`, `fraud`, `other`;
+        finder reasons: `false_claim`, `fraud`, `other`. The description is visible to its opener and staff only.
+        Rate limited per IP (10/h).
+      operationId: openDispute
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, description]
+              properties:
+                reason: { $ref: "#/components/schemas/DisputeReason" }
+                description: { type: string, minLength: 20, maxLength: 2000 }
+      responses:
+        "201": { description: The dispute, content: { application/json: { schema: { $ref: "#/components/schemas/Dispute" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/admin/disputes:
+    get:
+      tags: [admin]
+      summary: Disputes queue (moderator, admin)
+      operationId: adminListDisputes
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, description: "`active` = open + investigating; empty = all", schema: { type: string, enum: ["", active, open, investigating, resolved, dismissed] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Page of 30
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Dispute" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/disputes/{id}:
+    get:
+      tags: [admin]
+      summary: A dispute with its full claim (audited as claim.viewed_by_staff)
+      operationId: adminGetDispute
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/StaffDispute" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/disputes/{id}/investigate:
+    post:
+      tags: [admin]
+      summary: Take an open dispute into investigation (audited)
+      operationId: adminInvestigateDispute
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/StaffDispute" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/admin/disputes/{id}/resolve:
+    post:
+      tags: [admin]
+      summary: Resolve a dispute (audited; both parties are notified)
+      description: "`overturned` flips the claim decision (approved ↔ rejected); `upheld` keeps it; `dismissed` closes without a finding."
+      operationId: adminResolveDispute
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome, resolution]
+              properties:
+                outcome: { type: string, enum: [upheld, overturned, dismissed] }
+                resolution: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/StaffDispute" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/claims/flagged:
+    get:
+      tags: [admin]
+      summary: Open claims carrying risk flags (moderator, admin)
+      operationId: adminFlaggedClaims
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/ClaimSummaries" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/me/notifications:
     get:
       tags: [notifications]
@@ -850,6 +1174,111 @@ components:
     Role: { type: string, enum: [user, moderator, admin] }
     UserStatus: { type: string, enum: [active, suspended, blocked] }
     Locale: { type: string, enum: [uz, ru, en] }
+    ClaimStatus: { type: string, enum: [pending, info_requested, approved, rejected, cancelled, expired] }
+    ClaimFlag:
+      type: string
+      description: Warning for the finder and staff; never an automatic decision, never shown to the claimant
+      enum: [new_account, many_rejections, many_claims, no_lost_listing, weak_match, busy_listing]
+    DisputeReason: { type: string, enum: [wrongly_rejected, false_claim, fraud, other] }
+    QuestionsInput:
+      type: object
+      required: [questions]
+      properties:
+        questions: { type: array, maxItems: 5, items: { type: string, minLength: 5, maxLength: 200 } }
+    Eligibility:
+      type: object
+      properties:
+        can_claim: { type: boolean }
+        reason: { type: string }
+        open_claim_id: { type: string, format: uuid }
+        questions: { type: array, items: { type: string } }
+        lost_listings:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              score: { type: [integer, "null"] }
+    ClaimQA:
+      type: object
+      properties:
+        position: { type: integer }
+        round: { type: integer, description: "0 = the listing’s questions, 1–3 = follow-ups" }
+        question: { type: string }
+        answer: { type: [string, "null"] }
+        asked_at: { type: string, format: date-time }
+        answered_at: { type: [string, "null"], format: date-time }
+    ClaimEvent:
+      type: object
+      description: History entry; staff are never named
+      properties:
+        kind: { type: string }
+        actor_role: { type: string, enum: [claimant, finder, staff, system] }
+        data: { type: object }
+        created_at: { type: string, format: date-time }
+    Dispute:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        claim_id: { type: string, format: uuid }
+        opener_role: { type: string, enum: [claimant, finder] }
+        mine: { type: boolean }
+        reason: { $ref: "#/components/schemas/DisputeReason" }
+        description: { type: [string, "null"], description: Only for the opener and staff }
+        status: { type: string, enum: [open, investigating, resolved, dismissed] }
+        outcome: { type: [string, "null"], enum: [upheld, overturned, null] }
+        resolution: { type: [string, "null"] }
+        resolved_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Claim:
+      type: object
+      description: >-
+        Role-specific view. `listing.private_details` is present only for the finder and staff; `flags` are empty
+        for the claimant. Answers and proof are visible only to the claimant, the finder and audited staff.
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ClaimStatus" }
+        role: { type: string, enum: [claimant, finder, staff] }
+        listing: { oneOf: [{ $ref: "#/components/schemas/Listing" }, { type: "null" }] }
+        lost_listing: { oneOf: [{ $ref: "#/components/schemas/Listing" }, { type: "null" }] }
+        claimant: { oneOf: [{ $ref: "#/components/schemas/PublicProfile" }, { type: "null" }] }
+        questions: { type: array, items: { $ref: "#/components/schemas/ClaimQA" } }
+        proof: { type: string }
+        flags: { type: array, items: { $ref: "#/components/schemas/ClaimFlag" } }
+        match_id: { type: [string, "null"], format: uuid }
+        match_score: { type: [integer, "null"], description: Algorithmic hint only — not proof of ownership }
+        decision_reason: { type: [string, "null"], enum: [wrong_answers, insufficient_proof, suspicious, other_approved, listing_closed, other, null] }
+        decision_note: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time, description: While open }
+        events: { type: array, items: { $ref: "#/components/schemas/ClaimEvent" } }
+        disputes: { type: array, items: { $ref: "#/components/schemas/Dispute" } }
+        can:
+          type: object
+          properties:
+            approve: { type: boolean }
+            reject: { type: boolean }
+            ask: { type: boolean }
+            answer: { type: boolean }
+            cancel: { type: boolean }
+            dispute: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ClaimSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ClaimStatus" }
+        role: { type: string, enum: [claimant, finder, staff] }
+        listing: { oneOf: [{ $ref: "#/components/schemas/Listing" }, { type: "null" }] }
+        claimant: { oneOf: [{ $ref: "#/components/schemas/PublicProfile" }, { type: "null" }] }
+        flags: { type: array, items: { $ref: "#/components/schemas/ClaimFlag" } }
+        open_dispute: { type: boolean }
+        expires_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     Names:
       type: object
       required: [uz, ru, en]
@@ -1118,6 +1547,26 @@ components:
             type: object
             properties:
               items: { type: array, items: { $ref: "#/components/schemas/Match" } }
+    Questions:
+      description: Verification questions
+      content: { application/json: { schema: { $ref: "#/components/schemas/QuestionsInput" } } }
+    Claim:
+      description: The claim
+      content: { application/json: { schema: { $ref: "#/components/schemas/Claim" } } }
+    ClaimSummaries:
+      description: Claims, newest first
+      content:
+        application/json:
+          schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ClaimSummary" } } } }
+    StaffDispute:
+      description: The dispute with its claim (staff view)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              dispute: { $ref: "#/components/schemas/Dispute" }
+              claim: { $ref: "#/components/schemas/Claim" }
     NotFound:
       description: Resource not found
       content:

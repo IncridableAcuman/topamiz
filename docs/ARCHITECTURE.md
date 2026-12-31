@@ -113,14 +113,37 @@ listings.Create/Update/Reopen ──tx──▶ match_queue (outbox) ──▶ w
 - Matching e'lonlarni faqat `listings` servis interfeysi orqali o'qiydi (`MatchRecord`, `MatchCandidates`,
   `Views`, `OwnedIDs`); boshqa modul jadvaliga tegmaydi.
 - Moslikni faqat ikki e'lon egalari ko'radi (boshqalarga 404). Har tomon faqat o'z `private_details` ini ko'radi.
-- `status`: `suggested` (algoritm) / `confirmed` (Phase 4 da egalik tasdiqlangach) / `rejected`.
+- `status`: `suggested` (algoritm) / `confirmed` (egalik arizasi tasdiqlangach) / `rejected` (ariza rad etilgach).
   UI ularni aniq ajratadi: taklif — punktir chegara va "Algoritm taklifi", tasdiqlangan — yashil.
 - Fikr: har tomon alohida `dismissed` / `reported` (sabab, izoh, ball `match_reports` ga, audit yozuvi).
 - O'xshash e'lonlar (`/listings/{id}/similar`) — bir xil tur, ommaviy.
 
+## Egalik arizalari va nizolar (Phase 4, `internal/claims`)
+
+```
+topuvchi: found e'lon + maxfiy savollar (≤5) ──▶ ega: claim-eligibility ──▶ ariza (javoblar + dalil, shifrlangan)
+   ──▶ topuvchi ko'radi: javoblar ↔ o'z private_details ──▶ qo'shimcha savol (≤3 raund) / tasdiqlash / rad etish
+   ──▶ tasdiqlansa: boshqa ochiq arizalar `other_approved` bilan rad, moslik `confirmed` ──▶ nizo (ixtiyoriy) ──▶ moderator
+```
+
+- Holatlar: `pending` → `info_requested` ↔ `pending` → `approved` | `rejected` | `cancelled` | `expired`.
+  Bir e'longa faqat bitta `approved` (unique index), bir da'vogarga bitta ochiq ariza.
+- Javoblar va dalil `secretbox` (AES-256-GCM, `DATA_ENCRYPTION_KEY`) bilan shifrlanadi; additional data
+  ariza ID va maydonga bog'langan — shifrlangan qiymatni boshqa arizaga ko'chirib bo'lmaydi.
+- Ko'rinish rolga qarab: da'vogar — o'z javoblari, xavf belgilarisiz; topuvchi — javoblar, o'z maxfiy
+  belgilari, xavf belgilari; boshqalar — 404. Moderator ko'rishi `claim.viewed_by_staff` audit yozuvi bilan.
+- Xavf belgilari (`new_account`, `many_rejections`, `many_claims`, `no_lost_listing`, `weak_match`,
+  `busy_listing`) faqat ogohlantirish; avtomatik qaror qabul qilinmaydi.
+- Cheklovlar: o'z e'loniga ariza yo'q; bitta e'longa 2 urinish; 7 kunda 5 ariza; 30 kunda 5 rad etilish → blok.
+- Muddatlar: ko'rib chiqish `CLAIM_REVIEW_TTL` (14 kun), javob `CLAIM_ANSWER_TTL` (7 kun); soatlik job
+  `Expire` qiladi. E'lon yopilsa/o'chirilsa ochiq arizalar `listing_closed` bilan rad etiladi (listings `ClosedHook`).
+- Har bir harakat `claim_events` ga (tarix, moderator ismi ko'rsatilmaydi) va audit jurnaliga yoziladi.
+- Nizolar: faqat qaror qilingan arizaga, bittadan ochiq; tavsifni faqat ochgan tomon va moderator ko'radi.
+  Moderator: `investigate` → `resolve` (`upheld` / `overturned` — qaror teskari / `dismissed`), ikki tomon xabardor.
+
 ## Bildirishnomalar (`internal/notifications`)
 
-- `notifications` jadvali (`kind`, `data` jsonb, `read_at`); hozir `match.new`.
+- `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`.
 - UI 60 soniyada `unread-count` ni so'raydi; WebSocket Phase 6 da.
 
 ## Tillar

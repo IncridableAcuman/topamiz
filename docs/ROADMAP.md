@@ -6,8 +6,8 @@
 | Phase 1 | Auth & users: register, login, refresh rotation, email verify, reset, RBAC | ✅ Bajarildi |
 | Phase 2 | Lost & Found e'lonlari, kategoriyalar, rasmlar, hududlar; 3 til (uz/ru/en), light/dark/system | ✅ Bajarildi |
 | Phase 3 | Qidiruv va matching engine (tushuntiriladigan ball), bildirishnomalar | ✅ Bajarildi |
-| Phase 4 | Claims va egalikni tasdiqlash, dispute | ⏳ Keyingi |
-| Phase 5 | Mukofot kelishuvi va to'lov (provayder adapteri) — PO qarori kerak | |
+| Phase 4 | Claims va egalikni tasdiqlash, dispute | ✅ Bajarildi |
+| Phase 5 | Mukofot kelishuvi va to'lov (provayder adapteri) — PO qarori kerak | ⏳ Keyingi |
 | Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | |
 | Phase 7 | Admin panel va moderatsiya | |
 | Phase 8 | Production readiness | |
@@ -32,8 +32,18 @@ to'lov majburiy emas (D3).
 
 - Tumanlar va aniq nuqta (lat/lng) — hozir masofa viloyat markazlari bo'yicha. Joyni xaritada
   belgilash uchun xarita provayderi qarori kerak (DECISIONS: "Xarita").
-- `confirmed` moslik holati — Phase 4 da egalik tasdiqlanganda o'rnatiladi.
+- ~~`confirmed` moslik holati~~ — Phase 4 da: ariza tasdiqlanganda o'rnatiladi.
 - Bildirishnomalar real vaqtda (WebSocket) — Phase 6; hozir 60 soniyada polling.
 - Og'irliklarni `match_reports` asosida sozlash uchun admin hisobot — Phase 7.
 - Rasm o'xshashligi (ixtiyoriy yordamchi omil, asosiy emas) — keyinroq.
 - Kirill o'zbekcha va lotin imlo xatolariga chidamlilik (fonetik moslash) — keyinroq.
+
+## Phase 4 dan qolganlar
+
+- Tasdiqlangandan keyin: yopiq chat va topshirish kodi — Phase 6 (ariza sahifasida "keyingi qadam" matni).
+- E'lonning `private_details` maydonini ham shifrlash (hozir faqat ariza javoblari va dalil shifrlangan) —
+  alohida migratsiya va kalit aylantirish bilan, Phase 8 dan oldin (DECISIONS T16).
+- Shifrlash kalitini aylantirish (key rotation) — format versiya baytiga ega, aylantirish vositasi Phase 8 da.
+- Dalil sifatida rasm/chek yuklash — keyinroq (hozir faqat matn).
+- Belgilangan (flagged) arizalar va nizolar uchun to'liq admin panel, tayinlash (assignee) UI — Phase 7.
+- Ariza muddati tugashidan oldin eslatma emaili — keyinroq.
