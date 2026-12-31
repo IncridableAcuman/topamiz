@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -40,6 +40,10 @@ tags:
     description: WebSocket event hints (new message, notification, handover change); data is fetched over REST
   - name: admin
     description: User, dispute, flagged-claim, payment and commission administration (moderator/admin)
+  - name: moderation
+    description: Listing and message reports, removal and review, audited staff access to chats (moderator/admin)
+  - name: dashboard
+    description: Staff overview counts, matching quality and the audit log
 security: []
 paths:
   /healthz:
@@ -1109,7 +1113,7 @@ paths:
       operationId: adminListUsers
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: query, in: query, schema: { type: string }, description: Search in email and name }
+        - { name: query, in: query, schema: { type: string }, description: Search in email and name; an exact user ID also matches }
         - { name: role, in: query, schema: { $ref: "#/components/schemas/Role" } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/UserStatus" } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
@@ -1641,6 +1645,302 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: Origin not allowed }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/listings/{id}/report:
+    post:
+      tags: [moderation]
+      summary: Report someone else's listing to moderators
+      description: Not your own (`cannot_report`, 422); removed listings are 404. A repeated report is accepted once. Audited (`listing.reported`).
+      operationId: reportListing
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: "#/components/schemas/ReportReason" }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "204": { description: Reported }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/admin/listings/reported:
+    get:
+      tags: [moderation]
+      summary: Listings with reports, most reported first (moderator, admin)
+      operationId: adminReportedListings
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ReportStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Page of 30. Listings appear in the moderation view (photos, no private details).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        listing: { $ref: "#/components/schemas/Listing" }
+                        reports: { type: integer }
+                        reasons: { type: array, items: { $ref: "#/components/schemas/ReportReason" } }
+                        first_at: { type: string, format: date-time }
+                        last_at: { type: string, format: date-time }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/listings/{id}:
+    get:
+      tags: [moderation]
+      summary: A listing with its reports (moderator view, never private details)
+      operationId: adminGetListing
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/StaffListing" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/listings/{id}/remove:
+    post:
+      tags: [moderation]
+      summary: Remove a listing (audited)
+      description: |
+        Hidden from everyone but the owner, who sees the reason and note and is notified (`listing.removed`).
+        Open reports become `actioned`; open claims on it are rejected. Already removed → 409.
+      operationId: adminRemoveListing
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { $ref: "#/components/schemas/ReportReason" }
+                note: { type: string, maxLength: 500, description: Shown to the owner }
+      responses:
+        "200": { $ref: "#/components/responses/StaffListing" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/listings/{id}/restore:
+    post:
+      tags: [moderation]
+      summary: Undo a removal (audited; owner notified, matching runs again)
+      operationId: adminRestoreListing
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/StaffListing" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/admin/listings/{id}/dismiss-reports:
+    post:
+      tags: [moderation]
+      summary: Close a listing's open reports without action (audited)
+      operationId: adminDismissListingReports
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/StaffListing" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/message-reports:
+    get:
+      tags: [moderation]
+      summary: Message reports, oldest first (moderator, admin)
+      description: Shows the reported message only; its context needs the detail call (audited).
+      operationId: adminMessageReports
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ReportStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Page of 30
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/MessageReport" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/message-reports/{id}:
+    get:
+      tags: [moderation]
+      summary: A message report with 10 messages before and 5 after (audited as conversation.viewed_by_staff)
+      operationId: adminGetMessageReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/MessageReportDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/message-reports/{id}/review:
+    post:
+      tags: [moderation]
+      summary: Close every open report on the message as actioned or dismissed (audited)
+      description: The review records the outcome only; sanctions go through the user status endpoint. Already reviewed → 409.
+      operationId: adminReviewMessageReport
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [actioned, dismissed] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200": { $ref: "#/components/responses/MessageReportDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/claims/{id}/conversation:
+    get:
+      tags: [moderation]
+      summary: The whole chat of a claim — only if a dispute was opened on it (audited)
+      description: Without a dispute → 403 `chat_needs_dispute`. The handover appears without its code.
+      operationId: adminClaimConversation
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The conversation (up to 500 messages)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  claim_id: { type: string, format: uuid }
+                  status: { type: string, enum: [open, closed] }
+                  owner_id: { type: string, format: uuid }
+                  finder_id: { type: string, format: uuid }
+                  messages: { type: array, items: { $ref: "#/components/schemas/StaffMessage" } }
+                  handover:
+                    oneOf:
+                      - $ref: "#/components/schemas/StaffHandover"
+                      - type: "null"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/admin/handovers/stalled:
+    get:
+      tags: [moderation]
+      summary: Handovers the owner has not confirmed for 48 hours
+      description: Owners get one reminder after 24 hours. Staff cannot complete a handover (both sides confirm).
+      operationId: adminStalledHandovers
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Up to 100, oldest first
+          content:
+            application/json:
+              schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/StaffHandover" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/dashboard:
+    get:
+      tags: [dashboard]
+      summary: Workload and activity counts (moderator, admin)
+      operationId: adminDashboard
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Counts per module; money in tiyin
+          content: { application/json: { schema: { $ref: "#/components/schemas/Dashboard" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/matching/quality:
+    get:
+      tags: [dashboard]
+      summary: Suggestions per score band, confirmed by approved claims vs reported as wrong
+      description: For tuning `MATCH_WEIGHTS` and thresholds with data.
+      operationId: adminMatchingQuality
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Quality report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  buckets:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        from: { type: integer, description: "Band start (0, 10, … 90)" }
+                        suggestions: { type: integer }
+                        confirmed: { type: integer }
+                        reported: { type: integer }
+                  reasons:
+                    type: array
+                    items: { type: object, properties: { reason: { type: string }, reports: { type: integer }, avg_score: { type: integer } } }
+                  weights: { type: object, additionalProperties: { type: number } }
+                  min_score: { type: integer }
+                  email_score: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [dashboard]
+      summary: Audit log, newest first (admin only)
+      description: Includes actor IPs and user agents, so moderators get 403. Keyset paging with `before`.
+      operationId: adminAuditLogs
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: action, in: query, schema: { type: string, maxLength: 64 }, description: "Prefix, e.g. `listing.`; wildcards are literal" }
+        - { name: actor_id, in: query, schema: { type: string, format: uuid } }
+        - { name: target_type, in: query, schema: { type: string, maxLength: 32 } }
+        - { name: target_id, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: before, in: query, schema: { type: integer, format: int64 }, description: Return records with a smaller ID }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/AuditLog" } }
+                  has_more: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1658,6 +1958,71 @@ components:
       description: "Payme only: user `Paycom`, password = PAYME_KEY"
   schemas:
     Role: { type: string, enum: [user, moderator, admin] }
+    ReportReason: { type: string, enum: [spam, fake, scam, prohibited, offensive, contact_info, duplicate, other] }
+    ReportStatus: { type: string, enum: [open, actioned, dismissed], default: open }
+    ListingReport:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        reason: { $ref: "#/components/schemas/ReportReason" }
+        note: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        created_at: { type: string, format: date-time }
+        reviewed_at: { type: [string, "null"], format: date-time }
+    StaffMessage:
+      type: object
+      description: A message as staff see it; the sender by role and user ID only (no contacts)
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [text, system] }
+        body: { type: string }
+        sender_role: { type: [string, "null"], enum: [owner, finder, null] }
+        sender_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    MessageReport:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reason: { type: string, enum: [spam, abuse, scam, off_platform, other] }
+        note: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/ReportStatus" }
+        reporter_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        message: { $ref: "#/components/schemas/StaffMessage" }
+        created_at: { type: string, format: date-time }
+        reviewed_at: { type: [string, "null"], format: date-time }
+    StaffHandover:
+      type: object
+      description: Handover state without the code
+      properties:
+        claim_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, handed_over, completed, cancelled] }
+        failed_attempts: { type: integer }
+        handed_over_at: { type: [string, "null"], format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        reminded_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    Dashboard:
+      type: object
+      properties:
+        users: { type: object, properties: { total: { type: integer }, new_7d: { type: integer }, suspended: { type: integer }, blocked: { type: integer }, staff: { type: integer } } }
+        listings: { type: object, properties: { active_lost: { type: integer }, active_found: { type: integer }, returned: { type: integer }, removed: { type: integer }, new_7d: { type: integer }, reported: { type: integer } } }
+        claims: { type: object, properties: { open_claims: { type: integer }, approved: { type: integer }, flagged: { type: integer }, open_disputes: { type: integer } } }
+        payments: { type: object, properties: { paid: { type: integer }, paid_amount: { type: integer, format: int64 }, commission: { type: integer, format: int64 }, pending_payout: { type: integer, format: int64 }, refund_requested: { type: integer } } }
+        messaging: { type: object, properties: { conversations: { type: integer }, messages_7d: { type: integer }, open_reports: { type: integer }, handovers_completed: { type: integer }, handovers_stalled: { type: integer } } }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        actor_id: { type: [string, "null"], format: uuid }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        ip: { type: string }
+        user_agent: { type: string }
+        metadata: { type: object }
+        created_at: { type: string, format: date-time }
     UserStatus: { type: string, enum: [active, suspended, blocked] }
     Locale: { type: string, enum: [uz, ru, en] }
     ClaimStatus: { type: string, enum: [pending, info_requested, approved, rejected, cancelled, expired] }
@@ -1918,6 +2283,13 @@ components:
             - $ref: "#/components/schemas/CloseReason"
             - type: "null"
         closed_at: { type: [string, "null"], format: date-time, description: Owner only }
+        removed_reason:
+          description: Moderator removal reason; owner and staff only
+          oneOf:
+            - $ref: "#/components/schemas/ReportReason"
+            - type: "null"
+        removed_note: { type: [string, "null"], description: Moderator's note to the owner; owner and staff only }
+        removed_at: { type: [string, "null"], format: date-time, description: Owner and staff only }
     ListingPage:
       type: object
       properties:
@@ -2183,6 +2555,26 @@ components:
     Conversation:
       description: The conversation
       content: { application/json: { schema: { $ref: "#/components/schemas/Conversation" } } }
+    StaffListing:
+      description: The listing (moderation view) and its reports
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              listing: { $ref: "#/components/schemas/Listing" }
+              reports: { type: array, items: { $ref: "#/components/schemas/ListingReport" } }
+    MessageReportDetail:
+      description: The report with the surrounding messages
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/MessageReport"
+              - type: object
+                properties:
+                  claim_id: { type: string, format: uuid }
+                  context: { type: array, items: { $ref: "#/components/schemas/StaffMessage" } }
     Handover:
       description: The handover
       content: { application/json: { schema: { $ref: "#/components/schemas/Handover" } } }
