@@ -39,6 +39,7 @@ async function post(page: Page, kind: 'lost' | 'found', o: { title: string; colo
   await page.getByRole('button', { name: /Davom etish/ }).click()
   await page.getByRole('button', { name: 'E’lonni joylash' }).click()
   await expect(page).toHaveURL(/\/listings\/[0-9a-f-]{36}$/)
+  return page.url()
 }
 
 test('lost + found → automatic match → notification → explanation → report', async ({ browser, request }) => {
@@ -47,10 +48,12 @@ test('lost + found → automatic match → notification → explanation → repo
   await registerVerified(owner, request, `e2e-mo-${run}@topamiz.uz`, 'Egasi Test')
   await registerVerified(finder, request, `e2e-mf-${run}@topamiz.uz`, 'Topuvchi Test')
 
-  await post(owner, 'lost', { title: lostTitle, color: 'qora', secret: ownerSecret, description: 'Ko‘k silikon g‘ilofda, metroda tushib qoldi.' })
-  await expect(owner.getByRole('region', { name: /Mos kelishi mumkin/ }).getByText(/Hozircha mos e.lon yo.q/)).toBeVisible()
+  const lostUrl = await post(owner, 'lost', { title: lostTitle, color: 'qora', secret: ownerSecret, description: 'Ko‘k silikon g‘ilofda, metroda tushib qoldi.' })
+  // The shared dev database may hold other runs' items; this run's found item does not exist yet.
+  await expect(owner.getByRole('region', { name: /Mos kelishi mumkin/ })).toBeVisible()
+  await expect(owner.getByText(foundTitle)).toHaveCount(0)
 
-  await post(finder, 'found', { title: foundTitle, color: 'чёрный', secret: finderSecret, description: 'Ko‘k g‘ilofli telefon, metro bekatida topdim.' })
+  const foundUrl = await post(finder, 'found', { title: foundTitle, color: 'чёрный', secret: finderSecret, description: 'Ko‘k g‘ilofli telefon, metro bekatida topdim.' })
 
   // The worker matches in the background; the owner sees it after a reload.
   await expect(async () => {
@@ -101,6 +104,15 @@ test('lost + found → automatic match → notification → explanation → repo
   await expect(stranger.getByRole('link', { name: new RegExp(foundTitle) })).toBeVisible()
   await stranger.getByRole('button', { name: 'Xarita' }).click()
   await expect(stranger.getByRole('button', { name: 'Toshkent shahri: 1 ta e’lon' })).toBeVisible()
+
+  // Close both listings so later runs start from a clean feed.
+  for (const [page, url] of [[owner, lostUrl], [finder, foundUrl]] as const) {
+    await page.goto(url)
+    await page.getByRole('button', { name: 'Yopish' }).click()
+    await page.getByRole('radio', { name: 'Buyum egasiga qaytdi' }).check()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'E’lonni yopish' }).click()
+    await expect(page.getByText('Bu e’lon yopilgan.')).toBeVisible()
+  }
 
   await Promise.all([owner.close(), finder.close(), stranger.close()])
 })

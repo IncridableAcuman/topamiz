@@ -75,7 +75,8 @@ test('post a found item with a photo → public view hides secrets → search �
   const guest = await browser.newPage({ locale: 'uz-UZ' })
   await guest.goto(url)
   await expect(guest.getByRole('heading', { level: 1, name: title })).toBeVisible()
-  await expect(guest.getByRole('button', { name: 'Bu meniki' })).toBeDisabled()
+  // Guests are sent to sign in before they can claim.
+  await expect(guest.getByRole('link', { name: 'Bu meniki' })).toHaveAttribute('href', /\/login\?next=.*claim/)
   await expect(guest.getByText(secret)).toHaveCount(0)
   await expect(guest.getByRole('button', { name: 'Yopish' })).toHaveCount(0)
   // …and finds it through search.
