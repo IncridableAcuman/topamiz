@@ -73,3 +73,10 @@ GROUP BY 1 ORDER BY 1;
 -- name: MatchReportReasons :many
 SELECT reason, count(*)::int AS reports, COALESCE(avg(score), 0)::int AS avg_score
 FROM match_reports GROUP BY reason ORDER BY count(*) DESC;
+
+-- name: MatchQueueBacklog :one
+-- Operator view: how far behind the matching worker is.
+SELECT count(*)::int AS pending,
+       count(*) FILTER (WHERE attempts > 0)::int AS retrying,
+       coalesce(extract(epoch FROM now() - min(enqueued_at)), 0)::bigint AS oldest_seconds
+FROM match_queue;

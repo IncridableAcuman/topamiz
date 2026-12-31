@@ -212,7 +212,7 @@ func New(d Deps) *App {
 		realtimeH.Routes(r)
 		admin.NewHandler(admin.Deps{
 			Pool: d.Pool, Audit: rec, Users: usersSvc, Listings: listingsSvc, Claims: claimsSvc,
-			Rewards: rewardsSvc, Messaging: messagingSvc, Matching: matchingSvc,
+			Rewards: rewardsSvc, Messaging: messagingSvc, Matching: matchingSvc, Version: d.Version,
 		}, authn).Routes(r)
 	})
 	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc,

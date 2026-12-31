@@ -216,6 +216,27 @@ func (q *Queries) MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatch
 	return err
 }
 
+const matchQueueBacklog = `-- name: MatchQueueBacklog :one
+SELECT count(*)::int AS pending,
+       count(*) FILTER (WHERE attempts > 0)::int AS retrying,
+       coalesce(extract(epoch FROM now() - min(enqueued_at)), 0)::bigint AS oldest_seconds
+FROM match_queue
+`
+
+type MatchQueueBacklogRow struct {
+	Pending       int32 `json:"pending"`
+	Retrying      int32 `json:"retrying"`
+	OldestSeconds int64 `json:"oldest_seconds"`
+}
+
+// Operator view: how far behind the matching worker is.
+func (q *Queries) MatchQueueBacklog(ctx context.Context) (MatchQueueBacklogRow, error) {
+	row := q.db.QueryRow(ctx, matchQueueBacklog)
+	var i MatchQueueBacklogRow
+	err := row.Scan(&i.Pending, &i.Retrying, &i.OldestSeconds)
+	return i, err
+}
+
 const matchReportReasons = `-- name: MatchReportReasons :many
 SELECT reason, count(*)::int AS reports, COALESCE(avg(score), 0)::int AS avg_score
 FROM match_reports GROUP BY reason ORDER BY count(*) DESC

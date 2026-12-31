@@ -44,6 +44,7 @@ type (
 	}
 	Matching interface {
 		Quality(context.Context) (matching.Quality, error)
+		Backlog(context.Context) (matching.Backlog, error)
 	}
 )
 
@@ -56,6 +57,7 @@ type Deps struct {
 	Rewards   Rewards
 	Messaging Messaging
 	Matching  Matching
+	Version   string
 }
 
 type Dashboard struct {
@@ -83,6 +85,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/admin/matching/quality", h.quality)
 		// IPs and user agents of every actor: admins only.
 		r.With(auth.RequireRole(auth.RoleAdmin)).Get("/admin/audit-logs", h.auditLogs)
+		r.With(auth.RequireRole(auth.RoleAdmin)).Get("/admin/system", h.system)
 	})
 }
 

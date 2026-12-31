@@ -189,6 +189,8 @@ type Querier interface {
 	// Pairs that no longer pass but were acted on: kept for history only.
 	MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatchesParams) error
 	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
+	// Operator view: how far behind the matching worker is.
+	MatchQueueBacklog(ctx context.Context) (MatchQueueBacklogRow, error)
 	MatchReportReasons(ctx context.Context) ([]MatchReportReasonsRow, error)
 	// Precision per score band for tuning MATCH_WEIGHTS: how many suggestions
 	// were confirmed by an approved claim and how many were reported as wrong.
