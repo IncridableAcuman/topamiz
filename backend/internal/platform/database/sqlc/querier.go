@@ -28,12 +28,15 @@ type Querier interface {
 	CountPublicListingsByRegion(ctx context.Context, arg CountPublicListingsByRegionParams) ([]CountPublicListingsByRegionRow, error)
 	CountUnreadNotifications(ctx context.Context, userID uuid.UUID) (int32, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
+	CreateAgreement(ctx context.Context, arg CreateAgreementParams) (RewardAgreement, error)
 	CreateClaim(ctx context.Context, arg CreateClaimParams) (Claim, error)
 	CreateDispute(ctx context.Context, arg CreateDisputeParams) (Dispute, error)
 	CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error)
 	CreateMatchReport(ctx context.Context, arg CreateMatchReportParams) (int64, error)
 	CreateNotification(ctx context.Context, arg CreateNotificationParams) error
 	CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) (OneTimeToken, error)
+	CreatePaymeTx(ctx context.Context, arg CreatePaymeTxParams) (PaymeTransaction, error)
+	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	// Returns no row when the email is taken (no aborted transaction on conflict).
@@ -46,8 +49,12 @@ type Querier interface {
 	DeleteStaleMatches(ctx context.Context, arg DeleteStaleMatchesParams) error
 	DueClaims(ctx context.Context, expiresAt time.Time) ([]Claim, error)
 	EnqueueMatch(ctx context.Context, listingID uuid.UUID) error
+	GetAgreement(ctx context.Context, id uuid.UUID) (RewardAgreement, error)
+	GetAgreementByClaim(ctx context.Context, claimID uuid.UUID) (RewardAgreement, error)
+	GetAgreementForUpdate(ctx context.Context, id uuid.UUID) (RewardAgreement, error)
 	GetClaim(ctx context.Context, id uuid.UUID) (Claim, error)
 	GetClaimForUpdate(ctx context.Context, id uuid.UUID) (Claim, error)
+	GetCommissionBps(ctx context.Context) (int32, error)
 	GetDispute(ctx context.Context, id uuid.UUID) (Dispute, error)
 	GetDisputeForUpdate(ctx context.Context, id uuid.UUID) (Dispute, error)
 	GetListing(ctx context.Context, id uuid.UUID) (Listing, error)
@@ -56,6 +63,11 @@ type Querier interface {
 	GetListingImage(ctx context.Context, id uuid.UUID) (ListingImage, error)
 	GetMatch(ctx context.Context, id uuid.UUID) (Match, error)
 	GetMatchByPair(ctx context.Context, arg GetMatchByPairParams) (Match, error)
+	// ----------------------------------------------------------------- Payme
+	GetPaymeTx(ctx context.Context, paymeID string) (PaymeTransaction, error)
+	GetPaymeTxForUpdate(ctx context.Context, paymeID string) (PaymeTransaction, error)
+	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
+	GetPaymentForUpdate(ctx context.Context, id uuid.UUID) (Payment, error)
 	GetPlatformSetting(ctx context.Context, key string) (PlatformSetting, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (GetRefreshTokenRow, error)
 	// Used on every authenticated request: the session must be live and the user active.
@@ -68,6 +80,7 @@ type Querier interface {
 	InsertClaimAnswer(ctx context.Context, arg InsertClaimAnswerParams) error
 	InsertClaimEvent(ctx context.Context, arg InsertClaimEventParams) error
 	InsertListingQuestion(ctx context.Context, arg InsertListingQuestionParams) error
+	InsertRewardEvent(ctx context.Context, arg InsertRewardEventParams) error
 	InvalidateOneTimeTokens(ctx context.Context, arg InvalidateOneTimeTokensParams) error
 	ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]Session, error)
 	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
@@ -92,19 +105,25 @@ type Querier interface {
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]Notification, error)
 	ListOwnerListingIDs(ctx context.Context, ownerID uuid.UUID) ([]uuid.UUID, error)
 	ListOwnerListings(ctx context.Context, arg ListOwnerListingsParams) ([]Listing, error)
+	ListPaymentsByStatus(ctx context.Context, arg ListPaymentsByStatusParams) ([]Payment, error)
+	ListPaymentsForAgreement(ctx context.Context, agreementID uuid.UUID) ([]Payment, error)
+	ListPaymentsForUser(ctx context.Context, userID uuid.UUID) ([]Payment, error)
 	ListPlatformSettings(ctx context.Context) ([]PlatformSetting, error)
 	// Active, unexpired listings for the public feed. `patterns` are escaped
 	// ILIKE patterns over the folded search_text (every one must match);
 	// `colors` are word regexes (any may match).
 	ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error)
 	ListRegions(ctx context.Context) ([]Region, error)
+	ListRewardEvents(ctx context.Context, agreementID uuid.UUID) ([]RewardEvent, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
+	LivePaymentForAgreement(ctx context.Context, agreementID uuid.UUID) (Payment, error)
 	MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, error)
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	// Pairs that no longer pass but were acted on: kept for history only.
 	MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatchesParams) error
 	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
 	OpenClaimsForListing(ctx context.Context, listingID uuid.UUID) ([]Claim, error)
+	PaymeStatement(ctx context.Context, arg PaymeStatementParams) ([]PaymeTransaction, error)
 	RehashUserPassword(ctx context.Context, arg RehashUserPasswordParams) error
 	// Reopens a closed listing or renews an expired one.
 	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
@@ -112,17 +131,22 @@ type Querier interface {
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	// Revokes every live session of a user, optionally keeping one (the caller's).
 	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
+	SetAgreementStatus(ctx context.Context, arg SetAgreementStatusParams) (RewardAgreement, error)
 	SetClaimStatus(ctx context.Context, arg SetClaimStatusParams) (Claim, error)
+	SetCommissionBps(ctx context.Context, bps int32) error
 	SetFoundFeedback(ctx context.Context, arg SetFoundFeedbackParams) (Match, error)
 	SetLostFeedback(ctx context.Context, arg SetLostFeedbackParams) (Match, error)
 	// Claims set confirmed (ownership verified) or rejected (claim rejected).
 	SetMatchStatus(ctx context.Context, arg SetMatchStatusParams) (int64, error)
+	SetPaymentStatus(ctx context.Context, arg SetPaymentStatusParams) (Payment, error)
 	SetUserLocale(ctx context.Context, arg SetUserLocaleParams) (User, error)
 	SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmailParams) (User, error)
 	SoftDeleteListing(ctx context.Context, id uuid.UUID) (int64, error)
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	UpdateAgreement(ctx context.Context, arg UpdateAgreementParams) (RewardAgreement, error)
 	UpdateDispute(ctx context.Context, arg UpdateDisputeParams) (Dispute, error)
 	UpdateListing(ctx context.Context, arg UpdateListingParams) (Listing, error)
+	UpdatePaymeTx(ctx context.Context, arg UpdatePaymeTxParams) (PaymeTransaction, error)
 	UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) (User, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
@@ -130,6 +154,7 @@ type Querier interface {
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (User, error)
 	UpsertMatch(ctx context.Context, arg UpsertMatchParams) (UpsertMatchRow, error)
+	WaitingPaymeTx(ctx context.Context, paymentID uuid.UUID) (PaymeTransaction, error)
 }
 
 var _ Querier = (*Queries)(nil)

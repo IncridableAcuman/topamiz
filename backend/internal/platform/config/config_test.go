@@ -143,3 +143,27 @@ func TestRateLimitMultiplier(t *testing.T) {
 		t.Fatalf("production must refuse a multiplier: %v", err)
 	}
 }
+
+func TestPaymentsMode(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x"}
+	cfg, err := Load(env(base))
+	if err != nil || cfg.Payments.Mode != PaymentsDisabled {
+		t.Fatalf("default: %v %q", err, cfg.Payments.Mode)
+	}
+	base["PAYMENTS_MODE"] = "sandbox"
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "PAYME_MERCHANT_ID and PAYME_KEY") {
+		t.Fatalf("sandbox without credentials: %v", err)
+	}
+	base["PAYME_MERCHANT_ID"], base["PAYME_KEY"] = "m", "k"
+	if cfg, err = Load(env(base)); err != nil || cfg.Payments.PaymeCheckoutURL != "https://checkout.test.paycom.uz" {
+		t.Fatalf("sandbox: %v %q", err, cfg.Payments.PaymeCheckoutURL)
+	}
+	base["PAYME_CHECKOUT_URL"] = "https://checkout.paycom.uz"
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "live checkout") {
+		t.Fatalf("live checkout in sandbox: %v", err)
+	}
+	base["PAYMENTS_MODE"] = "live"
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "not enabled") {
+		t.Fatalf("live must be refused: %v", err)
+	}
+}

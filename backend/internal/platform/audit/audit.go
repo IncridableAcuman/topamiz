@@ -49,6 +49,18 @@ const (
 	DisputeOpened           = "dispute.opened"
 	DisputeInvestigating    = "dispute.investigating"
 	DisputeResolved         = "dispute.resolved"
+	RewardOffered           = "reward.offered"
+	RewardAgreed            = "reward.agreed"
+	RewardWaived            = "reward.waived"
+	RewardCancelled         = "reward.cancelled"
+	PaymentCreated          = "payment.created"
+	PaymentPaid             = "payment.paid"
+	PaymentCancelled        = "payment.cancelled"
+	PaymentRefundRequested  = "payment.refund_requested"
+	PaymentRefunded         = "payment.refunded"
+	PayoutHeld              = "payment.payout_held"
+	PayoutReleased          = "payment.payout_released"
+	CommissionChanged       = "admin.commission_changed"
 )
 
 type Entry struct {

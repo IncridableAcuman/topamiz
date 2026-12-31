@@ -18,6 +18,8 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/listings"
 	"github.com/topamiz/topamiz/backend/internal/matching"
 	"github.com/topamiz/topamiz/backend/internal/notifications"
+	"github.com/topamiz/topamiz/backend/internal/payments"
+	"github.com/topamiz/topamiz/backend/internal/payments/payme"
 	"github.com/topamiz/topamiz/backend/internal/platform/audit"
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
@@ -30,6 +32,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
+	"github.com/topamiz/topamiz/backend/internal/rewards"
 	"github.com/topamiz/topamiz/backend/internal/users"
 )
 
@@ -52,8 +55,10 @@ type Deps struct {
 	MediaSecret []byte
 	Matching    matching.Config
 	// DataBox encrypts verification answers at rest.
-	DataBox   *secretbox.Box
-	Claims    claims.Config
+	DataBox *secretbox.Box
+	Claims  claims.Config
+	// Payme is nil while online payments are disabled (PAYMENTS_MODE).
+	Payme     *payme.Config
 	SyncEmail bool // tests
 }
 
@@ -63,6 +68,7 @@ type App struct {
 	Identity *identity.Service
 	Matching *matching.Service // Run in the background; tests call Drain
 	Claims   *claims.Service   // Expire runs hourly
+	Rewards  *rewards.Service
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -104,6 +110,17 @@ func New(d Deps) *App {
 		Matches: matchingSvc, Mailer: d.Mailer, Audit: rec, Log: d.Log, Config: claimsCfg, SyncEmail: d.SyncEmail,
 	})
 	listingsSvc.SetClosedHook(claimsSvc)
+	rewardsSvc := rewards.NewService(rewards.Deps{
+		Pool: d.Pool, Claims: claimsSvc, Notifier: notificationsSvc, Audit: rec, Log: d.Log,
+		Config: rewards.Config{AppBaseURL: claimsCfg.AppBaseURL},
+	})
+	var callback http.Handler
+	if d.Payme != nil {
+		adapter := payme.New(*d.Payme, d.Pool, rewardsSvc.Ledger(), d.Log, nil)
+		rewardsSvc.Provider = payments.Provider(adapter)
+		callback = adapter
+	}
+	claimsSvc.SetDecisionHook(rewardsSvc)
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
@@ -141,9 +158,10 @@ func New(d Deps) *App {
 		listingsH.Routes(r)
 		matching.NewHandler(matchingSvc, authn).Routes(r)
 		claims.NewHandler(claimsSvc, authn, d.Limits).Routes(r)
+		rewards.NewHandler(rewardsSvc, authn, d.Limits, callback).Routes(r)
 		notifications.NewHandler(notificationsSvc, authn).Routes(r)
 	})
-	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc}
+	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc}
 }
 
 type meta struct {

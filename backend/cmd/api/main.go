@@ -16,6 +16,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/claims"
 	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/matching"
+	"github.com/topamiz/topamiz/backend/internal/payments/payme"
 	"github.com/topamiz/topamiz/backend/internal/platform/cache"
 	"github.com/topamiz/topamiz/backend/internal/platform/config"
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
@@ -86,6 +87,13 @@ func run() error {
 		log.Warn("DATA_ENCRYPTION_KEY is not set: using a key derived from JWT_SECRET (development only); changing JWT_SECRET makes stored verification answers unreadable")
 	}
 
+	var paymeCfg *payme.Config
+	if cfg.Payments.Mode == config.PaymentsSandbox {
+		paymeCfg = &payme.Config{MerchantID: cfg.Payments.PaymeMerchantID, Key: cfg.Payments.PaymeKey,
+			CheckoutURL: cfg.Payments.PaymeCheckoutURL, AccountField: cfg.Payments.PaymeAccount}
+		log.Warn("payments: Payme SANDBOX mode — no real money is taken")
+	}
+
 	application := app.New(app.Deps{
 		Log:            log,
 		Version:        version,
@@ -101,6 +109,7 @@ func run() error {
 		Storage:     store,
 		MediaSecret: cfg.Auth.JWTSecret,
 		DataBox:     dataBox,
+		Payme:       paymeCfg,
 		Claims:      claims.Config{ReviewTTL: cfg.Claims.ReviewTTL, AnswerTTL: cfg.Claims.AnswerTTL, AppBaseURL: cfg.AppBaseURL},
 		Matching: matching.Config{
 			Weights: weights, MinScore: cfg.Matching.MinScore, EmailScore: cfg.Matching.EmailScore, AppBaseURL: cfg.AppBaseURL,

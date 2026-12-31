@@ -180,6 +180,10 @@ func (s *Service) validate(ctx context.Context, in Input, create bool) (cleanInp
 	v.Length("title", c.title, 3, 120)
 	v.Length("description", c.description, 0, 4000)
 	v.Length("place", c.place, 0, 200)
+	// Public text: no card or phone numbers (D7, business rule 1).
+	v.NoContact("title", c.title)
+	v.NoContact("description", c.description)
+	v.NoContact("place", c.place)
 	v.Length("private_details", c.private, 0, 2000)
 	if c.color != nil {
 		v.Length("color", *c.color, 1, 40)

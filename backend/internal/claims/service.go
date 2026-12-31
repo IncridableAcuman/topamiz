@@ -135,7 +135,47 @@ type Deps struct {
 
 type Service struct {
 	Deps
-	q *sqlc.Queries
+	q        *sqlc.Queries
+	decision DecisionHook
+}
+
+// DecisionHook lets the rewards module follow claim outcomes. Each method
+// runs inside the claims transaction.
+type DecisionHook interface {
+	// ClaimReversed: staff overturned an approval (the claim is now rejected).
+	ClaimReversed(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
+	// DisputeOpened / DisputeClosed: a dispute on the claim started or ended
+	// without reversing an approval.
+	DisputeOpened(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
+	DisputeClosed(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
+}
+
+func (s *Service) SetDecisionHook(h DecisionHook) { s.decision = h }
+
+// Parties is what other modules need to know about a claim.
+type Parties struct {
+	ID           uuid.UUID
+	ListingID    uuid.UUID
+	ListingTitle string
+	ClaimantID   uuid.UUID
+	FinderID     uuid.UUID
+	Status       string
+}
+
+// Parties returns a claim's participants and status (ErrNotFound if absent).
+func (s *Service) Parties(ctx context.Context, id uuid.UUID) (Parties, error) {
+	c, err := s.q.GetClaim(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Parties{}, ErrNotFound
+	}
+	if err != nil {
+		return Parties{}, err
+	}
+	rec, err := s.Listings.MatchRecord(ctx, c.ListingID)
+	if err != nil && !errors.Is(err, listings.ErrNotFound) {
+		return Parties{}, err
+	}
+	return Parties{ID: c.ID, ListingID: c.ListingID, ListingTitle: rec.Title, ClaimantID: c.ClaimantID, FinderID: c.FinderID, Status: c.Status}, nil
 }
 
 func NewService(d Deps) *Service {
@@ -218,6 +258,7 @@ func (s *Service) SetQuestions(ctx context.Context, p auth.Principal, listingID 
 	v.Check(len(clean) <= MaxQuestions, "questions", "Juda ko'p qiymat")
 	for _, q := range clean {
 		v.Length("questions", q, 5, 200)
+		v.NoContact("questions", q)
 	}
 	if err := v.Err(); err != nil {
 		return nil, err
@@ -409,11 +450,13 @@ func (s *Service) Submit(ctx context.Context, p auth.Principal, listingID uuid.U
 	in.Proof = strings.TrimSpace(in.Proof)
 	v := validate.New()
 	v.Length("proof", in.Proof, 20, 2000)
+	v.NoContact("proof", in.Proof)
 	v.Check(len(in.Answers) == len(qs), "answers", "Barcha savollarga javob bering")
 	for i := range in.Answers {
 		in.Answers[i] = strings.TrimSpace(in.Answers[i])
 		if i < len(qs) {
 			v.Length("answers", in.Answers[i], 1, 500)
+			v.NoCard("answers", in.Answers[i])
 		}
 	}
 	if err := v.Err(); err != nil {
@@ -684,6 +727,7 @@ func (s *Service) Ask(ctx context.Context, p auth.Principal, id uuid.UUID, qs []
 	v.Check(len(clean) >= 1 && len(clean) <= maxPerRound, "questions", "1 tadan 3 tagacha savol yozing")
 	for _, q := range clean {
 		v.Length("questions", q, 5, 200)
+		v.NoContact("questions", q)
 	}
 	if err := v.Err(); err != nil {
 		return View{}, err
@@ -748,6 +792,7 @@ func (s *Service) Answer(ctx context.Context, p auth.Principal, id uuid.UUID, in
 			}
 			text := given[a.Position]
 			v.Length("answers", text, 1, 500)
+			v.NoCard("answers", text)
 			if !v.OK() {
 				return c, v.Err()
 			}
@@ -823,6 +868,7 @@ func (s *Service) approve(ctx context.Context, q *sqlc.Queries, c sqlc.Claim, fd
 func (s *Service) Approve(ctx context.Context, p auth.Principal, id uuid.UUID, note string) (View, error) {
 	v := validate.New()
 	v.Length("note", note, 0, 500)
+	v.NoContact("note", note)
 	if err := v.Err(); err != nil {
 		return View{}, err
 	}
@@ -866,6 +912,7 @@ func (s *Service) Reject(ctx context.Context, p auth.Principal, id uuid.UUID, re
 	v := validate.New()
 	v.Check(rejectReasons[reason], "reason", "Noto'g'ri qiymat")
 	v.Length("note", note, 0, 500)
+	v.NoContact("note", note)
 	if err := v.Err(); err != nil {
 		return View{}, err
 	}

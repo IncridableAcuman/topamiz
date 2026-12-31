@@ -180,6 +180,38 @@ type OneTimeToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type PaymeTransaction struct {
+	ID          uuid.UUID `json:"id"`
+	PaymeID     string    `json:"payme_id"`
+	PaymentID   uuid.UUID `json:"payment_id"`
+	PaymeTime   int64     `json:"payme_time"`
+	Amount      int64     `json:"amount"`
+	State       int16     `json:"state"`
+	Reason      *int16    `json:"reason"`
+	CreateTime  int64     `json:"create_time"`
+	PerformTime int64     `json:"perform_time"`
+	CancelTime  int64     `json:"cancel_time"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type Payment struct {
+	ID           uuid.UUID  `json:"id"`
+	AgreementID  uuid.UUID  `json:"agreement_id"`
+	PayerID      uuid.UUID  `json:"payer_id"`
+	PayeeID      uuid.UUID  `json:"payee_id"`
+	Provider     string     `json:"provider"`
+	Status       string     `json:"status"`
+	Amount       int64      `json:"amount"`
+	Commission   int64      `json:"commission"`
+	FinderAmount int64      `json:"finder_amount"`
+	PayoutStatus string     `json:"payout_status"`
+	PaidAt       *time.Time `json:"paid_at"`
+	RefundedAt   *time.Time `json:"refunded_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
 type PlatformSetting struct {
 	Key         string    `json:"key"`
 	Value       []byte    `json:"value"`
@@ -206,6 +238,33 @@ type Region struct {
 	SortOrder int16   `json:"sort_order"`
 	Lat       float64 `json:"lat"`
 	Lng       float64 `json:"lng"`
+}
+
+type RewardAgreement struct {
+	ID            uuid.UUID  `json:"id"`
+	ClaimID       uuid.UUID  `json:"claim_id"`
+	OwnerID       uuid.UUID  `json:"owner_id"`
+	FinderID      uuid.UUID  `json:"finder_id"`
+	Status        string     `json:"status"`
+	Amount        *int64     `json:"amount"`
+	ProposedBy    *string    `json:"proposed_by"`
+	Rounds        int16      `json:"rounds"`
+	CommissionBps *int32     `json:"commission_bps"`
+	Commission    *int64     `json:"commission"`
+	FinderAmount  *int64     `json:"finder_amount"`
+	AgreedAt      *time.Time `json:"agreed_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type RewardEvent struct {
+	ID          int64     `json:"id"`
+	AgreementID uuid.UUID `json:"agreement_id"`
+	ActorRole   string    `json:"actor_role"`
+	Kind        string    `json:"kind"`
+	Amount      *int64    `json:"amount"`
+	Note        *string   `json:"note"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Session struct {

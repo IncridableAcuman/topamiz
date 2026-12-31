@@ -63,6 +63,10 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	if _, err := pool.Exec(ctx, "TRUNCATE users, audit_logs, match_queue CASCADE"); err != nil {
 		t.Fatal(err)
 	}
+	// Settings an admin can change in a test go back to their defaults.
+	if _, err := pool.Exec(ctx, "UPDATE platform_settings SET value = '1000' WHERE key = 'reward.commission_bps'"); err != nil {
+		t.Fatal(err)
+	}
 
 	e := &env{t: t, pool: pool, mail: &mailer.Capture{}, store: storage.NewMemory()}
 	idCfg := identity.DefaultConfig("http://localhost:5173", time.Hour, 24*time.Hour)

@@ -40,6 +40,8 @@ type Config struct {
 	DataKey []byte
 	// Claims tuning.
 	Claims ClaimsConfig
+	// Payments: online reward payments (D4).
+	Payments PaymentsConfig
 	// RateLimitMultiplier scales every per-IP budget (E2E runs only; must be 1 in production).
 	RateLimitMultiplier int
 	// AppBaseURL is the public web app URL used in email links.
@@ -61,6 +63,22 @@ type AuthConfig struct {
 	Argon2Time    uint32
 	Argon2Threads uint8
 }
+
+// PaymentsConfig: PAYMENTS_MODE is "disabled" (default) or "sandbox". Live
+// money is refused until the Payme contract and a legal payout model are
+// approved by the Product Owner (DECISIONS D4, D6).
+type PaymentsConfig struct {
+	Mode             string
+	PaymeMerchantID  string
+	PaymeKey         string
+	PaymeCheckoutURL string
+	PaymeAccount     string
+}
+
+const (
+	PaymentsDisabled = "disabled"
+	PaymentsSandbox  = "sandbox"
+)
 
 type ClaimsConfig struct {
 	ReviewTTL time.Duration // finder must answer a claim within this
@@ -182,6 +200,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			MinScore:   l.int("MATCH_MIN_SCORE", 50),
 			EmailScore: l.int("MATCH_EMAIL_SCORE", 70),
 		},
+		Payments: PaymentsConfig{
+			Mode:             l.str("PAYMENTS_MODE", PaymentsDisabled),
+			PaymeMerchantID:  l.str("PAYME_MERCHANT_ID", ""),
+			PaymeKey:         l.str("PAYME_KEY", ""),
+			PaymeCheckoutURL: strings.TrimRight(l.str("PAYME_CHECKOUT_URL", "https://checkout.test.paycom.uz"), "/"),
+			PaymeAccount:     l.str("PAYME_ACCOUNT_FIELD", "order_id"),
+		},
 		RateLimitMultiplier: l.int("RATE_LIMIT_MULTIPLIER", 1),
 		Claims: ClaimsConfig{
 			ReviewTTL: l.dur("CLAIM_REVIEW_TTL", 14*24*time.Hour),
@@ -224,6 +249,20 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case EnvDevelopment, EnvTest, EnvProduction:
 	default:
 		l.errs = append(l.errs, fmt.Errorf("APP_ENV: unsupported value %q", cfg.Env))
+	}
+	switch cfg.Payments.Mode {
+	case PaymentsDisabled:
+	case PaymentsSandbox:
+		if cfg.Payments.PaymeMerchantID == "" || cfg.Payments.PaymeKey == "" {
+			l.errs = append(l.errs, errors.New("PAYMENTS_MODE=sandbox: PAYME_MERCHANT_ID and PAYME_KEY are required"))
+		}
+		if strings.Contains(cfg.Payments.PaymeCheckoutURL, "//checkout.paycom.uz") {
+			l.errs = append(l.errs, errors.New("PAYME_CHECKOUT_URL: the live checkout is not allowed in sandbox mode"))
+		}
+	case "live":
+		l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: not enabled — needs the Payme contract and an approved payout model (DECISIONS D4, D6)"))
+	default:
+		l.errs = append(l.errs, fmt.Errorf("PAYMENTS_MODE: unsupported value %q", cfg.Payments.Mode))
 	}
 	if cfg.RateLimitMultiplier < 1 || cfg.RateLimitMultiplier > 1000 {
 		l.errs = append(l.errs, errors.New("RATE_LIMIT_MULTIPLIER: between 1 and 1000"))

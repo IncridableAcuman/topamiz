@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/topamiz/topamiz/backend/internal/platform/contactguard"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
 )
 
@@ -99,3 +100,17 @@ func (v *V) UzPhone(field, value string) {
 
 // NormalizeEmail lowercases and trims an email address.
 func NormalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// ContactMessage explains why card and phone numbers are refused (D7).
+const ContactMessage = "Karta yoki telefon raqamini yozmang: to'lov va aloqa faqat platforma orqali"
+
+// NoContact refuses payment card and phone numbers in text other people see.
+func (v *V) NoContact(field, value string) {
+	v.Check(contactguard.Find(value) == "", field, ContactMessage)
+}
+
+// NoCard refuses only card numbers: for private answers where a phone-like
+// serial number may be genuine.
+func (v *V) NoCard(field, value string) {
+	v.Check(!contactguard.FindCard(value), field, ContactMessage)
+}
