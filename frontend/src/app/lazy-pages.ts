@@ -25,3 +25,5 @@ export const PaymentPage = lazy(() => import('@/pages/payments/payment-page').th
 export const PaymentsPage = lazy(() => import('@/pages/account/payments-page').then((m) => ({ default: m.PaymentsPage })))
 export const AdminPaymentsPage = lazy(() => import('@/pages/admin/payments-page').then((m) => ({ default: m.AdminPaymentsPage })))
 export const MyListingsPage = lazy(() => import('@/pages/account/my-listings-page').then((m) => ({ default: m.MyListingsPage })))
+export const MessagesPage = lazy(() => import('@/pages/messages/messages-page').then((m) => ({ default: m.MessagesPage })))
+export const ConversationPage = lazy(() => import('@/pages/messages/conversation-page').then((m) => ({ default: m.ConversationPage })))

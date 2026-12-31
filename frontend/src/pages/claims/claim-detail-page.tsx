@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CheckCircle2, Clock, FileQuestion, Flag, HelpCircle, Loader2, MessageCircleQuestion, X } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, Clock, FileQuestion, Flag, HelpCircle, Loader2, MessageCircleQuestion, MessagesSquare, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -6,7 +6,9 @@ import { toast } from 'sonner'
 import { ClaimBody, ClaimTimeline, DisputeCard } from '@/components/claims/claim-body'
 import { ApproveDialog, AskDialog, CancelDialog, DisputeDialog, RejectDialog } from '@/components/claims/claim-dialogs'
 import { ClaimStatusBadge } from '@/components/claims/claim-status-badge'
+import { HandoverPanel } from '@/components/messaging/handover-panel'
 import { RewardPanel } from '@/components/rewards/reward-panel'
+import { useClaimConversation } from '@/features/messaging/hooks'
 import { EmptyState } from '@/components/empty-state'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -169,6 +171,14 @@ function ClaimView({ claim: c }: { claim: Claim }) {
 
       {c.can.answer && <AnswerForm claim={c} />}
 
+      {c.status === 'approved' && <ChatLink claimId={c.id} />}
+
+      {c.status === 'approved' && (
+        <div className="mt-6">
+          <HandoverPanel claimId={c.id} />
+        </div>
+      )}
+
       {(c.status === 'approved' || c.status === 'rejected') && (
         <div className="mt-6">
           <RewardPanel claimId={c.id} />
@@ -240,5 +250,27 @@ function AnswerForm({ claim: c }: { claim: Claim }) {
         {t('claims.answerSend')}
       </Button>
     </form>
+  )
+}
+
+/** The private chat of an approved claim. */
+function ChatLink({ claimId }: { claimId: string }) {
+  const { t } = useTranslation()
+  const { data: conv } = useClaimConversation(claimId)
+  if (!conv) return null
+  return (
+    <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center">
+      <MessagesSquare className="size-6 shrink-0 text-primary" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{t('chat.chatTitle')}</p>
+        <p className="text-sm text-muted-foreground">{t('chat.chatLead')}</p>
+      </div>
+      <Link to={`/messages/${conv.id}`} className={cn(buttonVariants(), 'relative shrink-0')}>
+        {t('chat.openChat')}
+        {conv.unread > 0 && (
+          <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary-foreground px-1 text-xs font-bold text-primary">{conv.unread}</span>
+        )}
+      </Link>
+    </div>
   )
 }

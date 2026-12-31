@@ -11,6 +11,8 @@ import {
   PaymentsPage,
   ClaimDetailPage,
   ClaimFormPage,
+  ConversationPage,
+  MessagesPage,
   DisputeDetailPage,
   DisputesPage,
   MyClaimsPage,
@@ -39,6 +41,8 @@ export const routes: RouteObject[] = [
       { path: 'admin/disputes/:id', element: <RequireStaff><DisputeDetailPage /></RequireStaff> },
       { path: 'admin/payments', element: <RequireStaff><AdminPaymentsPage /></RequireStaff> },
       { path: 'payments/:id', element: <RequireAuth><PaymentPage /></RequireAuth> },
+      { path: 'messages', element: <RequireAuth><MessagesPage /></RequireAuth> },
+      { path: 'messages/:id', element: <RequireAuth><ConversationPage /></RequireAuth> },
 
       { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'register', element: <GuestOnly><RegisterPage /></GuestOnly> },

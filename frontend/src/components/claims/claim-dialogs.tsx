@@ -22,7 +22,7 @@ import { cleanQuestions } from '@/features/claims/types'
 
 type Props = { claimId: string; open: boolean; onOpenChange: (o: boolean) => void }
 
-function Shell({
+export function Shell({
   open,
   onOpenChange,
   title,
@@ -68,7 +68,7 @@ function Shell({
   )
 }
 
-function Choice<T extends string>({ name, label, value, options, onChange }: { name: string; label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+export function Choice<T extends string>({ name, label, value, options, onChange }: { name: string; label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="grid gap-2">
       {options.map(([v, text]) => (
@@ -87,7 +87,7 @@ function Choice<T extends string>({ name, label, value, options, onChange }: { n
   )
 }
 
-function Note({ id, label, value, onChange, rows = 3, max = 500, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; rows?: number; max?: number; hint?: string }) {
+export function Note({ id, label, value, onChange, rows = 3, max = 500, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; rows?: number; max?: number; hint?: string }) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>

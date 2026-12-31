@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/features/auth/store'
+import { useRealtimeStore } from '@/features/realtime/store'
 import { api } from '@/lib/api'
 
 export type MatchNotificationData = {
@@ -21,18 +22,20 @@ export type AppNotification = {
 
 type Page = { items: AppNotification[]; page: number; has_more: boolean; unread: number }
 
-const POLL_MS = 60_000 // WebSocket push arrives in Phase 6
+/** Fallback while the WebSocket is down; otherwise new notifications are pushed. */
+const POLL_MS = 60_000
 
 export const notificationKeys = { unread: ['notifications', 'unread'] as const, list: ['notifications', 'list'] as const }
 
 export function useUnreadCount() {
   const signedIn = useAuthStore((s) => s.status === 'authenticated')
+  const live = useRealtimeStore((s) => s.connected)
   return useQuery({
     queryKey: notificationKeys.unread,
     queryFn: () => api.get<{ unread: number }>('/api/v1/me/notifications/unread-count'),
     select: (d) => d.unread,
     enabled: signedIn,
-    refetchInterval: POLL_MS,
+    refetchInterval: live ? false : POLL_MS,
     refetchIntervalInBackground: false,
   })
 }

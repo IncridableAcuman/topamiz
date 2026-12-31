@@ -10,7 +10,9 @@ import { formatDateTime, formatUZS } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 type ClaimData = { claim_id: string; listing_title: string; amount?: number }
-const isClaim = (n: AppNotification): n is AppNotification & { data: ClaimData } => /^(claim|dispute|reward|payment)\./.test(n.kind)
+const isClaim = (n: AppNotification): n is AppNotification & { data: ClaimData } => /^(claim|dispute|reward|payment|handover)\./.test(n.kind)
+type MessageData = { conversation_id: string; listing_title: string }
+const isMessage = (n: AppNotification): n is AppNotification & { data: MessageData } => n.kind === 'message.new'
 const CLAIM_TEXT = {
   'claim.new': 'notifications.claimNew',
   'claim.info_requested': 'notifications.claimInfo',
@@ -28,6 +30,9 @@ const CLAIM_TEXT = {
   'payment.paid': 'notifications.paymentPaid',
   'payment.refund_requested': 'notifications.paymentRefundRequested',
   'payment.refunded': 'notifications.paymentRefunded',
+  'handover.handed_over': 'notifications.handoverHandedOver',
+  'handover.completed': 'notifications.handoverCompleted',
+  'handover.code_locked': 'notifications.handoverCodeLocked',
 } as const satisfies Record<string, string>
 type ClaimKind = keyof typeof CLAIM_TEXT
 const CLAIM_TEXT_BY: Record<string, (typeof CLAIM_TEXT)[ClaimKind] | undefined> = CLAIM_TEXT
@@ -47,6 +52,7 @@ export function NotificationBell() {
   function openItem(n: AppNotification) {
     if (!n.read) markRead.mutate([n.id])
     if (isMatch(n)) navigate(`/matches/${n.data.match_id}`)
+    else if (isMessage(n)) navigate(`/messages/${n.data.conversation_id}`)
     else if (isClaim(n)) navigate(`/claims/${n.data.claim_id}`)
   }
 
@@ -90,7 +96,9 @@ export function NotificationBell() {
                   <span className={cn('line-clamp-2 text-sm', !n.read && 'font-medium')}>
                     {isMatch(n)
                       ? t(n.data.other_kind === 'found' ? 'notifications.matchLost' : 'notifications.matchFound', { listing: n.data.listing_title, other: n.data.other_title })
-                      : isClaim(n) && CLAIM_TEXT_BY[n.kind]
+                      : isMessage(n)
+                        ? t('notifications.messageNew', { listing: n.data.listing_title })
+                        : isClaim(n) && CLAIM_TEXT_BY[n.kind]
                         ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title, amount: n.data.amount != null ? formatUZS(n.data.amount) : '' })
                         : t('notifications.generic')}
                   </span>

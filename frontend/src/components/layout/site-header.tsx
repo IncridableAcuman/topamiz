@@ -13,6 +13,7 @@ import { Logo } from './logo'
 import { NAV_ITEMS } from './nav-items'
 import { LanguageSegmented, LanguageSwitcher } from '@/features/language/language-switcher'
 import { ThemeSegmented, ThemeToggle } from '@/features/theme/theme-toggle'
+import { ChatButton } from './chat-button'
 import { NotificationBell } from './notification-bell'
 import { UserMenu } from './user-menu'
 
@@ -54,6 +55,7 @@ export function SiteHeader() {
             <Skeleton className="size-9 rounded-full" />
           ) : user ? (
             <>
+              <ChatButton />
               <NotificationBell />
               <UserMenu user={user} />
             </>
@@ -65,7 +67,8 @@ export function SiteHeader() {
         </div>
 
         {user && (
-          <div className="ml-auto md:hidden">
+          <div className="ml-auto flex items-center gap-1 md:hidden">
+            <ChatButton />
             <NotificationBell />
           </div>
         )}

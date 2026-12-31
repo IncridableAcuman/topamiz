@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router'
 import { AuthTransitionOverlay } from '@/components/auth/auth-transition'
 import { PageLoader } from '@/components/brand-loader'
 import { useLocaleSync } from '@/features/language/use-locale-sync'
+import { useRealtime } from '@/features/realtime/use-realtime'
 import { SiteFooter } from './site-footer'
 import { SiteHeader } from './site-header'
 
@@ -20,6 +21,7 @@ function ScrollManager() {
 
 export function RootLayout() {
   useLocaleSync()
+  useRealtime()
   // Re-key per top-level section so each page glides in; sub-tabs (e.g.
   // /account/security) animate inside their own layout instead.
   const section = useLocation().pathname.split('/')[1] ?? ''
