@@ -132,7 +132,10 @@ func (s *Service) handoverView(ctx context.Context, c claims.Parties, role strin
 	return v, nil
 }
 
-func codeAD(id uuid.UUID) []byte { return []byte("handover:" + id.String()) }
+// CodeAD binds a handover code ciphertext to its handover (exported for key rotation).
+func CodeAD(id uuid.UUID) []byte { return []byte("handover:" + id.String()) }
+
+func codeAD(id uuid.UUID) []byte { return CodeAD(id) }
 
 func newCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))

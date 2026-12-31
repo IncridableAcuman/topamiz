@@ -241,7 +241,12 @@ func NewService(d Deps) *Service {
 
 // ------------------------------------------------------------- encryption
 
-func proofAD(id uuid.UUID) []byte { return append(id[:], "proof"...) }
+// ProofAD / AnswerAD bind claim ciphertexts to their row (exported for key rotation).
+func ProofAD(id uuid.UUID) []byte { return append(id[:], "proof"...) }
+
+func proofAD(id uuid.UUID) []byte { return ProofAD(id) }
+
+func AnswerAD(id uuid.UUID, pos int16) []byte { return answerAD(id, pos) }
 
 func answerAD(id uuid.UUID, pos int16) []byte {
 	b := append(id[:], "answer"...)

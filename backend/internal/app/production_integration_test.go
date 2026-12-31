@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
+	"github.com/topamiz/topamiz/backend/internal/rekey"
 )
 
 func TestListingPrivateDetailsEncryptedAtRest(t *testing.T) {
@@ -132,5 +133,50 @@ func TestStaffCannotDecideOwnCase(t *testing.T) {
 	id := mod.mustStatus(mod.do("POST", "/api/v1/listings", listingBody("lost", "O'z e'lonim")), 201).Body["id"].(string)
 	if r := mod.do("POST", "/api/v1/admin/listings/"+id+"/remove", map[string]string{"reason": "spam", "note": "o'zimniki"}); r.Status != 403 {
 		t.Fatalf("moderator removed own listing: %d %s", r.Status, r.Raw)
+	}
+}
+
+func TestKeyRotationReseals(t *testing.T) {
+	e := newEnv(t)
+	finder := e.registerAndLogin("topuvchi@topamiz.uz", "Topuvchi")
+	owner := e.registerAndLogin("egasi@topamiz.uz", "Egasi")
+	owner.mustStatus(owner.do("POST", "/api/v1/listings", with(listingBody("lost", "Telefon"), "private_details", "IMEI 1234")), 201)
+	owner.claim(finder.postFound("Topilgan telefon"), "")
+
+	k1 := []byte("0123456789abcdef0123456789abcdef") // the test env's key 1
+	k2 := []byte("fedcba9876543210fedcba9876543210")
+	ctx := context.Background()
+	ring, err := secretbox.NewRing(map[byte][]byte{1: k1, 2: k2}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := func(rs []rekey.Result) (checked, resealed, failed int) {
+		for _, r := range rs {
+			checked, resealed, failed = checked+r.Checked, resealed+r.Resealed, failed+r.Failed
+		}
+		return
+	}
+	// A wrong key ring changes nothing and reports every value.
+	wrong, _ := secretbox.NewRing(map[byte][]byte{3: k2}, 3)
+	rs, err := rekey.Run(ctx, e.pool, wrong, false)
+	if c, r, f := total(rs); err != nil || r != 0 || f != c || c < 4 {
+		t.Fatalf("wrong ring: checked %d resealed %d failed %d err %v", c, r, f, err)
+	}
+	rs, err = rekey.Run(ctx, e.pool, ring, true)
+	if c, r, f := total(rs); err != nil || r != c || f != 0 {
+		t.Fatalf("dry run: %d %d %d %v", c, r, f, err)
+	}
+	if n := e.count("SELECT count(*) FROM listings WHERE get_byte(private_details_enc, 1) = 2"); n != 0 {
+		t.Fatal("dry run wrote")
+	}
+	rs, err = rekey.Run(ctx, e.pool, ring, false)
+	if c, r, f := total(rs); err != nil || r != c || f != 0 {
+		t.Fatalf("rotate: %d %d %d %v", c, r, f, err)
+	}
+	// Everything now opens with key 2 alone; nothing is left to reseal.
+	only2, _ := secretbox.NewRing(map[byte][]byte{2: k2}, 2)
+	rs, err = rekey.Run(ctx, e.pool, only2, false)
+	if c, r, f := total(rs); err != nil || r != 0 || f != 0 || c < 4 {
+		t.Fatalf("after rotation: %d %d %d %v", c, r, f, err)
 	}
 }
