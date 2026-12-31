@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/topamiz/topamiz/backend/internal/app"
+	"github.com/topamiz/topamiz/backend/internal/claims"
 	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/matching"
 	"github.com/topamiz/topamiz/backend/internal/platform/cache"
@@ -23,6 +24,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
 	"github.com/topamiz/topamiz/backend/internal/platform/password"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
 )
@@ -76,6 +78,14 @@ func run() error {
 		return err
 	}
 
+	dataBox, err := secretbox.New(cfg.DataKey)
+	if err != nil {
+		return err
+	}
+	if os.Getenv("DATA_ENCRYPTION_KEY") == "" {
+		log.Warn("DATA_ENCRYPTION_KEY is not set: using a key derived from JWT_SECRET (development only); changing JWT_SECRET makes stored verification answers unreadable")
+	}
+
 	application := app.New(app.Deps{
 		Log:            log,
 		Version:        version,
@@ -90,6 +100,8 @@ func run() error {
 		Limits:      ratelimit.NewRedisStore(rdb),
 		Storage:     store,
 		MediaSecret: cfg.Auth.JWTSecret,
+		DataBox:     dataBox,
+		Claims:      claims.Config{ReviewTTL: cfg.Claims.ReviewTTL, AnswerTTL: cfg.Claims.AnswerTTL, AppBaseURL: cfg.AppBaseURL},
 		Matching: matching.Config{
 			Weights: weights, MinScore: cfg.Matching.MinScore, EmailScore: cfg.Matching.EmailScore, AppBaseURL: cfg.AppBaseURL,
 		},
@@ -109,6 +121,11 @@ func run() error {
 	go runEvery(ctx, time.Hour, func() {
 		if err := application.Identity.CleanupExpired(ctx); err != nil {
 			log.Warn("auth cleanup failed", "err", err)
+		}
+		if n, err := application.Claims.Expire(ctx); err != nil {
+			log.Warn("claim expiry failed", "err", err)
+		} else if n > 0 {
+			log.Info("claims expired", "count", n)
 		}
 	})
 

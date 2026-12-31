@@ -59,6 +59,23 @@ type ChangeHook interface {
 	ListingChanged(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error
 }
 
+// ClosedHook is told, inside the same transaction, that a listing was
+// closed or deleted, so open ownership claims can be wound up. Implemented
+// by claims; set with SetClosedHook because claims depends on listings.
+type ClosedHook interface {
+	ListingClosed(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error
+}
+
+// SetClosedHook must be called before serving requests.
+func (s *Service) SetClosedHook(h ClosedHook) { s.closedHook = h }
+
+func (s *Service) closed(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
+	if s.closedHook == nil {
+		return nil
+	}
+	return s.closedHook.ListingClosed(ctx, q, id)
+}
+
 // Profiles is the slice of the users module that listings needs.
 type Profiles interface {
 	PublicProfiles(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]users.PublicProfile, error)
@@ -78,17 +95,18 @@ type Deps struct {
 }
 
 type Service struct {
-	pool     *pgxpool.Pool
-	q        *sqlc.Queries
-	cat      *catalog.Service
-	profiles Profiles
-	store    storage.Storage
-	audit    *audit.Recorder
-	limits   ratelimit.Store
-	sign     signer
-	hook     ChangeHook
-	log      *slog.Logger
-	now      func() time.Time
+	pool       *pgxpool.Pool
+	q          *sqlc.Queries
+	cat        *catalog.Service
+	profiles   Profiles
+	store      storage.Storage
+	audit      *audit.Recorder
+	limits     ratelimit.Store
+	sign       signer
+	hook       ChangeHook
+	closedHook ClosedHook
+	log        *slog.Logger
+	now        func() time.Time
 }
 
 func NewService(d Deps) *Service {
@@ -312,6 +330,9 @@ func (s *Service) Close(ctx context.Context, p auth.Principal, id uuid.UUID, rea
 		if err != nil {
 			return err
 		}
+		if err := s.closed(ctx, q, id); err != nil {
+			return err
+		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingClosed, TargetType: "listing", TargetID: id.String(),
 			Metadata: map[string]any{"reason": reason}})
 	})
@@ -355,6 +376,9 @@ func (s *Service) Delete(ctx context.Context, p auth.Principal, id uuid.UUID) er
 	}
 	return database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		if _, err := q.SoftDeleteListing(ctx, id); err != nil {
+			return err
+		}
+		if err := s.closed(ctx, q, id); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingDeleted, TargetType: "listing", TargetID: id.String()})
@@ -657,6 +681,12 @@ func (s *Service) render(ctx context.Context, viewer *auth.Principal, row sqlc.L
 // renderMany builds API views with two extra queries total (images and
 // owner profiles), not per listing.
 func (s *Service) renderMany(ctx context.Context, viewer *auth.Principal, rows []sqlc.Listing) ([]Listing, error) {
+	return s.renderAs(ctx, viewer, rows, false)
+}
+
+// renderAs with staff=true adds the owner-only fields (private details,
+// hidden photos) for audited staff investigations; is_owner stays false.
+func (s *Service) renderAs(ctx context.Context, viewer *auth.Principal, rows []sqlc.Listing, staff bool) ([]Listing, error) {
 	out := make([]Listing, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -702,7 +732,7 @@ func (s *Service) renderMany(ctx context.Context, viewer *auth.Principal, rows [
 		}
 		// Photos of found documents and cards could be used to impersonate the
 		// owner or answer verification questions: only the finder sees them.
-		hide := !isOwner && r.Kind == KindFound && cat.Sensitive
+		hide := !isOwner && !staff && r.Kind == KindFound && cat.Sensitive
 		for _, im := range byListing[r.ID] {
 			if hide {
 				l.ImagesHidden = true
@@ -710,7 +740,7 @@ func (s *Service) renderMany(ctx context.Context, viewer *auth.Principal, rows [
 			}
 			l.Images = append(l.Images, s.image(im))
 		}
-		if isOwner {
+		if isOwner || staff {
 			priv := r.PrivateDetails
 			l.Private, l.CloseReason, l.ClosedAt = &priv, r.CloseReason, r.ClosedAt
 		}

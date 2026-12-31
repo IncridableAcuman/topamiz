@@ -111,3 +111,25 @@ func (s *Service) Views(ctx context.Context, viewer *auth.Principal, ids []uuid.
 func (s *Service) OwnedIDs(ctx context.Context, owner uuid.UUID) ([]uuid.UUID, error) {
 	return s.q.ListOwnerListingIDs(ctx, owner)
 }
+
+// StaffViews renders listings with owner-only fields for a moderator's
+// dispute investigation (callers must audit the access). Deleted listings
+// are included.
+func (s *Service) StaffViews(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Listing, error) {
+	out := map[uuid.UUID]Listing{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ListListingsByIDsForStaff(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	ls, err := s.renderAs(ctx, nil, rows, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range ls {
+		out[l.ID] = l
+	}
+	return out, nil
+}

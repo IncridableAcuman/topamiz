@@ -4,6 +4,9 @@
 package config
 
 import (
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +34,12 @@ type Config struct {
 	SMTP     SMTPConfig
 	S3       S3Config
 	Matching MatchingConfig
+	// DataKey (32 bytes) encrypts ownership-verification answers at rest.
+	// DATA_ENCRYPTION_KEY, base64; required in production. Development and
+	// test derive one from JWT_SECRET when it is unset.
+	DataKey []byte
+	// Claims tuning.
+	Claims ClaimsConfig
 	// AppBaseURL is the public web app URL used in email links.
 	AppBaseURL string
 	// TrustProxy enables X-Forwarded-For / X-Real-IP handling. Enable only
@@ -49,6 +58,11 @@ type AuthConfig struct {
 	Argon2Memory  uint32 // KiB
 	Argon2Time    uint32
 	Argon2Threads uint8
+}
+
+type ClaimsConfig struct {
+	ReviewTTL time.Duration // finder must answer a claim within this
+	AnswerTTL time.Duration // claimant must answer follow-up questions within this
 }
 
 // MatchingConfig tunes the matching engine. Weights are parsed by the
@@ -166,6 +180,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			MinScore:   l.int("MATCH_MIN_SCORE", 50),
 			EmailScore: l.int("MATCH_EMAIL_SCORE", 70),
 		},
+		Claims: ClaimsConfig{
+			ReviewTTL: l.dur("CLAIM_REVIEW_TTL", 14*24*time.Hour),
+			AnswerTTL: l.dur("CLAIM_ANSWER_TTL", 7*24*time.Hour),
+		},
 		AppBaseURL: strings.TrimRight(l.str("APP_BASE_URL", "http://localhost:5173"), "/"),
 		TrustProxy: l.bool("TRUST_PROXY", false),
 	}
@@ -178,6 +196,21 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	if cfg.Auth.RefreshTTL > cfg.Auth.SessionMaxAge {
 		l.errs = append(l.errs, errors.New("REFRESH_TOKEN_TTL: must not exceed SESSION_MAX_AGE"))
+	}
+
+	if raw := l.str("DATA_ENCRYPTION_KEY", ""); raw != "" {
+		k, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(k) != 32 {
+			l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY: must be 32 bytes, base64 (openssl rand -base64 32)"))
+		}
+		cfg.DataKey = k
+	} else if cfg.Env == EnvProduction {
+		l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY: required in production"))
+	} else if len(cfg.Auth.JWTSecret) >= 32 {
+		cfg.DataKey, _ = hkdf.Key(sha256.New, cfg.Auth.JWTSecret, nil, "topamiz-data-key-v1", 32)
+	}
+	if cfg.Claims.ReviewTTL < time.Hour || cfg.Claims.AnswerTTL < time.Hour {
+		l.errs = append(l.errs, errors.New("CLAIM_REVIEW_TTL / CLAIM_ANSWER_TTL: at least 1h"))
 	}
 
 	if m := cfg.Matching; m.MinScore < 1 || m.MinScore > 100 || m.EmailScore < m.MinScore || m.EmailScore > 100 {

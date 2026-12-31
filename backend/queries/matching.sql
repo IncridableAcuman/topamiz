@@ -52,3 +52,10 @@ UPDATE matches SET found_feedback = $2 WHERE id = $1 RETURNING *;
 INSERT INTO match_reports (match_id, reporter_id, reason, comment, score)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (match_id, reporter_id) DO NOTHING;
+
+-- name: GetMatchByPair :one
+SELECT * FROM matches WHERE lost_id = $1 AND found_id = $2;
+
+-- name: SetMatchStatus :execrows
+-- Claims set confirmed (ownership verified) or rejected (claim rejected).
+UPDATE matches SET status = $3, updated_at = now() WHERE lost_id = $1 AND found_id = $2;

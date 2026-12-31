@@ -34,6 +34,61 @@ type Category struct {
 	Active    bool   `json:"active"`
 }
 
+type Claim struct {
+	ID             uuid.UUID  `json:"id"`
+	ListingID      uuid.UUID  `json:"listing_id"`
+	ClaimantID     uuid.UUID  `json:"claimant_id"`
+	FinderID       uuid.UUID  `json:"finder_id"`
+	LostListingID  *uuid.UUID `json:"lost_listing_id"`
+	MatchID        *uuid.UUID `json:"match_id"`
+	Status         string     `json:"status"`
+	ProofEnc       []byte     `json:"proof_enc"`
+	Flags          []string   `json:"flags"`
+	DecisionReason *string    `json:"decision_reason"`
+	DecisionNote   *string    `json:"decision_note"`
+	DecidedAt      *time.Time `json:"decided_at"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type ClaimAnswer struct {
+	ClaimID    uuid.UUID  `json:"claim_id"`
+	Position   int16      `json:"position"`
+	Round      int16      `json:"round"`
+	Question   string     `json:"question"`
+	AnswerEnc  []byte     `json:"answer_enc"`
+	AskedAt    time.Time  `json:"asked_at"`
+	AnsweredAt *time.Time `json:"answered_at"`
+}
+
+type ClaimEvent struct {
+	ID        int64      `json:"id"`
+	ClaimID   uuid.UUID  `json:"claim_id"`
+	ActorID   *uuid.UUID `json:"actor_id"`
+	ActorRole string     `json:"actor_role"`
+	Kind      string     `json:"kind"`
+	Data      []byte     `json:"data"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+type Dispute struct {
+	ID          uuid.UUID  `json:"id"`
+	ClaimID     uuid.UUID  `json:"claim_id"`
+	OpenedBy    uuid.UUID  `json:"opened_by"`
+	OpenerRole  string     `json:"opener_role"`
+	Reason      string     `json:"reason"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Outcome     *string    `json:"outcome"`
+	Resolution  *string    `json:"resolution"`
+	AssigneeID  *uuid.UUID `json:"assignee_id"`
+	ResolvedBy  *uuid.UUID `json:"resolved_by"`
+	ResolvedAt  *time.Time `json:"resolved_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type Listing struct {
 	ID             uuid.UUID  `json:"id"`
 	OwnerID        uuid.UUID  `json:"owner_id"`
@@ -65,6 +120,13 @@ type ListingImage struct {
 	Width     int32     `json:"width"`
 	Height    int32     `json:"height"`
 	Position  int16     `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type ListingQuestion struct {
+	ListingID uuid.UUID `json:"listing_id"`
+	Position  int16     `json:"position"`
+	Question  string    `json:"question"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

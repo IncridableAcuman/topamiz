@@ -37,6 +37,18 @@ const (
 	ListingReopened         = "listing.reopened"
 	ListingDeleted          = "listing.deleted"
 	MatchReported           = "match.reported"
+	ListingQuestionsSet     = "listing.questions_set"
+	ClaimSubmitted          = "claim.submitted"
+	ClaimInfoRequested      = "claim.info_requested"
+	ClaimAnswered           = "claim.answered"
+	ClaimApproved           = "claim.approved"
+	ClaimRejected           = "claim.rejected"
+	ClaimCancelled          = "claim.cancelled"
+	ClaimExpired            = "claim.expired"
+	ClaimViewedByStaff      = "claim.viewed_by_staff"
+	DisputeOpened           = "dispute.opened"
+	DisputeInvestigating    = "dispute.investigating"
+	DisputeResolved         = "dispute.resolved"
 )
 
 type Entry struct {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -73,6 +74,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 		Issuer:   token.NewIssuer([]byte("integration-test-secret-0123456789abcdef"), "topamiz", 5*time.Minute),
 		Identity: idCfg, Cookie: identity.CookieConfig{Secure: false}, SyncEmail: true,
 		MediaSecret: []byte("integration-media-secret"),
+		DataBox:     testBox(t),
 	}
 	for _, o := range opts {
 		o(&d)
@@ -248,4 +250,13 @@ func (e *env) drainMatching() {
 	if err := e.app.Matching.Drain(context.Background()); err != nil {
 		e.t.Fatal(err)
 	}
+}
+
+func testBox(t *testing.T) *secretbox.Box {
+	t.Helper()
+	b, err := secretbox.New([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

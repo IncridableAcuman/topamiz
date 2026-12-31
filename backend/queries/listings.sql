@@ -106,3 +106,7 @@ WHERE kind = @kind AND status = 'active' AND deleted_at IS NULL AND expires_at >
   AND occurred_on BETWEEN @date_from AND @date_to
 ORDER BY created_at DESC
 LIMIT @lim;
+
+-- name: ListListingsByIDsForStaff :many
+-- Investigations: deleted listings included.
+SELECT * FROM listings WHERE id = ANY(@ids::uuid[]);

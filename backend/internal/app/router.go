@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/topamiz/topamiz/backend/internal/catalog"
+	"github.com/topamiz/topamiz/backend/internal/claims"
 	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/listings"
 	"github.com/topamiz/topamiz/backend/internal/matching"
@@ -26,6 +27,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
 	"github.com/topamiz/topamiz/backend/internal/platform/password"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
 	"github.com/topamiz/topamiz/backend/internal/users"
@@ -49,7 +51,10 @@ type Deps struct {
 	// MediaSecret signs listing image URLs (derived from the JWT secret).
 	MediaSecret []byte
 	Matching    matching.Config
-	SyncEmail   bool // tests
+	// DataBox encrypts verification answers at rest.
+	DataBox   *secretbox.Box
+	Claims    claims.Config
+	SyncEmail bool // tests
 }
 
 // App exposes the HTTP handler and services needed by background jobs.
@@ -57,6 +62,7 @@ type App struct {
 	Handler  http.Handler
 	Identity *identity.Service
 	Matching *matching.Service // Run in the background; tests call Drain
+	Claims   *claims.Service   // Expire runs hourly
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -89,6 +95,15 @@ func New(d Deps) *App {
 		Notifier: notificationsSvc, Mailer: d.Mailer, Limits: d.Limits, Audit: rec, Log: d.Log,
 		Config: matchCfg, SyncEmail: d.SyncEmail,
 	})
+	claimsCfg := d.Claims
+	if claimsCfg.AppBaseURL == "" {
+		claimsCfg.AppBaseURL = d.Identity.AppBaseURL
+	}
+	claimsSvc := claims.NewService(claims.Deps{
+		Pool: d.Pool, Box: d.DataBox, Listings: listingsSvc, Profiles: usersSvc, Notifier: notificationsSvc,
+		Matches: matchingSvc, Mailer: d.Mailer, Audit: rec, Log: d.Log, Config: claimsCfg, SyncEmail: d.SyncEmail,
+	})
+	listingsSvc.SetClosedHook(claimsSvc)
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
@@ -125,9 +140,10 @@ func New(d Deps) *App {
 		catalog.NewHandler(catalogSvc).Routes(r)
 		listingsH.Routes(r)
 		matching.NewHandler(matchingSvc, authn).Routes(r)
+		claims.NewHandler(claimsSvc, authn, d.Limits).Routes(r)
 		notifications.NewHandler(notificationsSvc, authn).Routes(r)
 	})
-	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc}
+	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc}
 }
 
 type meta struct {

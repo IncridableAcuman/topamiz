@@ -90,3 +90,40 @@ func TestProductionRejectsWildcardCORS(t *testing.T) {
 		t.Fatalf("expected wildcard error, got %v", err)
 	}
 }
+
+func TestDataEncryptionKey(t *testing.T) {
+	db := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x"}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range db {
+			m[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	// Development: derived from JWT_SECRET, stable across loads.
+	a, err := Load(env(with()))
+	if err != nil || len(a.DataKey) != 32 {
+		t.Fatalf("derived key: %v %d", err, len(a.DataKey))
+	}
+	b, _ := Load(env(with()))
+	if string(a.DataKey) != string(b.DataKey) || string(a.DataKey) == string(a.Auth.JWTSecret) {
+		t.Fatal("derived key must be stable and differ from JWT_SECRET")
+	}
+	// Explicit key.
+	c, err := Load(env(with("DATA_ENCRYPTION_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")))
+	if err != nil || string(c.DataKey) != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("explicit key: %v", err)
+	}
+	for _, bad := range []string{"not base64!", "c2hvcnQ="} {
+		if _, err := Load(env(with("DATA_ENCRYPTION_KEY", bad))); err == nil || !strings.Contains(err.Error(), "DATA_ENCRYPTION_KEY") {
+			t.Fatalf("%q accepted: %v", bad, err)
+		}
+	}
+	// Production requires it.
+	if _, err := Load(env(with("APP_ENV", "production"))); err == nil || !strings.Contains(err.Error(), "DATA_ENCRYPTION_KEY: required") {
+		t.Fatalf("production without key: %v", err)
+	}
+}

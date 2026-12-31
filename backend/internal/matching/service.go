@@ -594,3 +594,24 @@ func (s *Service) SimilarTo(ctx context.Context, viewer *auth.Principal, id uuid
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// ------------------------------------------------------- claims bridge
+
+// PairScore returns the stored suggestion for a lost/found pair, if any.
+func (s *Service) PairScore(ctx context.Context, lost, found uuid.UUID) (score int, matchID uuid.UUID, ok bool, err error) {
+	m, err := s.q.GetMatchByPair(ctx, sqlc.GetMatchByPairParams{LostID: lost, FoundID: found})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, uuid.Nil, false, nil
+	}
+	if err != nil {
+		return 0, uuid.Nil, false, err
+	}
+	return int(m.Score), m.ID, true, nil
+}
+
+// SetPairStatus marks a pair confirmed (ownership verified through a claim)
+// or rejected (the claim was rejected), inside the caller's transaction.
+func (s *Service) SetPairStatus(ctx context.Context, q *sqlc.Queries, lost, found uuid.UUID, status string) error {
+	_, err := q.SetMatchStatus(ctx, sqlc.SetMatchStatusParams{LostID: lost, FoundID: found, Status: status})
+	return err
+}

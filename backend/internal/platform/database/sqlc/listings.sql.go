@@ -419,6 +419,52 @@ func (q *Queries) ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const listListingsByIDsForStaff = `-- name: ListListingsByIDsForStaff :many
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = ANY($1::uuid[])
+`
+
+// Investigations: deleted listings included.
+func (q *Queries) ListListingsByIDsForStaff(ctx context.Context, ids []uuid.UUID) ([]Listing, error) {
+	rows, err := q.db.Query(ctx, listListingsByIDsForStaff, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Listing{}
+	for rows.Next() {
+		var i Listing
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Kind,
+			&i.Status,
+			&i.CloseReason,
+			&i.Title,
+			&i.Description,
+			&i.CategoryID,
+			&i.RegionID,
+			&i.Place,
+			&i.OccurredOn,
+			&i.Color,
+			&i.Brand,
+			&i.PrivateDetails,
+			&i.ExpiresAt,
+			&i.ClosedAt,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SearchText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMatchCandidates = `-- name: ListMatchCandidates :many
 SELECT id, owner_id, kind, status, title, description, place, category_id, region_id, occurred_on, color, brand,
        expires_at, true::boolean AS live

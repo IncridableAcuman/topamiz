@@ -125,6 +125,35 @@ func (q *Queries) GetMatch(ctx context.Context, id uuid.UUID) (Match, error) {
 	return i, err
 }
 
+const getMatchByPair = `-- name: GetMatchByPair :one
+SELECT id, lost_id, found_id, score, breakdown, algorithm, status, lost_feedback, found_feedback, created_at, updated_at, outdated FROM matches WHERE lost_id = $1 AND found_id = $2
+`
+
+type GetMatchByPairParams struct {
+	LostID  uuid.UUID `json:"lost_id"`
+	FoundID uuid.UUID `json:"found_id"`
+}
+
+func (q *Queries) GetMatchByPair(ctx context.Context, arg GetMatchByPairParams) (Match, error) {
+	row := q.db.QueryRow(ctx, getMatchByPair, arg.LostID, arg.FoundID)
+	var i Match
+	err := row.Scan(
+		&i.ID,
+		&i.LostID,
+		&i.FoundID,
+		&i.Score,
+		&i.Breakdown,
+		&i.Algorithm,
+		&i.Status,
+		&i.LostFeedback,
+		&i.FoundFeedback,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Outdated,
+	)
+	return i, err
+}
+
 const listMatchesForListings = `-- name: ListMatchesForListings :many
 SELECT id, lost_id, found_id, score, breakdown, algorithm, status, lost_feedback, found_feedback, created_at, updated_at, outdated FROM matches
 WHERE lost_id = ANY($1::uuid[]) OR found_id = ANY($1::uuid[])
@@ -259,6 +288,25 @@ func (q *Queries) SetLostFeedback(ctx context.Context, arg SetLostFeedbackParams
 		&i.Outdated,
 	)
 	return i, err
+}
+
+const setMatchStatus = `-- name: SetMatchStatus :execrows
+UPDATE matches SET status = $3, updated_at = now() WHERE lost_id = $1 AND found_id = $2
+`
+
+type SetMatchStatusParams struct {
+	LostID  uuid.UUID `json:"lost_id"`
+	FoundID uuid.UUID `json:"found_id"`
+	Status  string    `json:"status"`
+}
+
+// Claims set confirmed (ownership verified) or rejected (claim rejected).
+func (q *Queries) SetMatchStatus(ctx context.Context, arg SetMatchStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMatchStatus, arg.LostID, arg.FoundID, arg.Status)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertMatch = `-- name: UpsertMatch :one
