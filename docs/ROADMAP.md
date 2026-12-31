@@ -9,8 +9,8 @@
 | Phase 4 | Claims va egalikni tasdiqlash, dispute | ✅ Bajarildi |
 | Phase 5 | Mukofot kelishuvi va to'lov: Payme sandbox, 10% komissiya, refund, karta raqami himoyasi | ✅ Bajarildi (sandbox) |
 | Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | ✅ Bajarildi |
-| Phase 7 | Admin panel va moderatsiya | ⏳ Keyingi |
-| Phase 8 | Production readiness | |
+| Phase 7 | Admin panel va moderatsiya | ✅ Bajarildi |
+| Phase 8 | Production readiness | ⏳ Keyingi |
 
 MVP tamoyili: avval e'lon → qidiruv → moslik → egalik tasdig'i → chat → qaytarish zanjiri;
 to'lov majburiy emas (D3).
@@ -18,13 +18,13 @@ to'lov majburiy emas (D3).
 ## Phase 1 dan qolganlar
 
 - Telefon raqamini SMS bilan tasdiqlash — SMS provayderi qarori kerak (D-pending).
-- Admin foydalanuvchilar UI — Phase 7 (API tayyor: `/api/v1/admin/users`).
+- ~~Admin foydalanuvchilar UI~~ — Phase 7 da bajarildi.
 - JS bundle vendor chunk'larga bo'linishi — Phase 8.
 
 ## Phase 2 dan qolganlar
 
 - ~~To'liq matnli qidiruv, lotin↔kirill~~ — Phase 3 da bajarildi (folded `search_text` + trigram).
-- E'lonlarni moderatsiya qilish (shikoyat, `removed` holati UI) — Phase 7.
+- ~~E'lonlarni moderatsiya qilish (shikoyat, `removed` holati UI)~~ — Phase 7 da bajarildi.
 - Muddati tugashidan oldin eslatma emaili — Notifications moduli bilan.
 - Rasmlar tartibini o'zgartirish (drag & drop) — keyinroq.
 
@@ -34,7 +34,7 @@ to'lov majburiy emas (D3).
   belgilash: Leaflet + OSM tasdiqlandi (DECISIONS D8), Phase 5 bilan birga yoki alohida.
 - ~~`confirmed` moslik holati~~ — Phase 4 da: ariza tasdiqlanganda o'rnatiladi.
 - ~~Bildirishnomalar real vaqtda (WebSocket)~~ — Phase 6 da bajarildi.
-- Og'irliklarni `match_reports` asosida sozlash uchun admin hisobot — Phase 7.
+- ~~Og'irliklarni `match_reports` asosida sozlash uchun admin hisobot~~ — Phase 7 da bajarildi (moslik sifati).
 - Rasm o'xshashligi (ixtiyoriy yordamchi omil, asosiy emas) — keyinroq.
 - Kirill o'zbekcha va lotin imlo xatolariga chidamlilik (fonetik moslash) — keyinroq.
 
@@ -45,7 +45,7 @@ to'lov majburiy emas (D3).
   alohida migratsiya va kalit aylantirish bilan, Phase 8 dan oldin (DECISIONS T16).
 - Shifrlash kalitini aylantirish (key rotation) — format versiya baytiga ega, aylantirish vositasi Phase 8 da.
 - Dalil sifatida rasm/chek yuklash — keyinroq (hozir faqat matn).
-- Belgilangan (flagged) arizalar va nizolar uchun to'liq admin panel, tayinlash (assignee) UI — Phase 7.
+- ~~Belgilangan arizalar va nizolar uchun admin panel~~ — Phase 7. Nizoni boshqa xodimga tayinlash (assignee) UI — keyinroq.
 - Ariza muddati tugashidan oldin eslatma emaili — keyinroq.
 
 ## Phase 5 dan qolganlar
@@ -63,11 +63,21 @@ to'lov majburiy emas (D3).
 
 ## Phase 6 dan qolganlar
 
-- Xabar shikoyatlarini ko'rib chiqish, nizo bo'yicha chatni moderator ko'rishi (audit bilan) — Phase 7 (jadval va API tayyor).
-- Ega tasdiqlamay qolgan topshirish (`handed_over` uzoq turib qolsa): eslatma va moderatorga eskalatsiya — Phase 7.
+- ~~Xabar shikoyatlarini ko'rib chiqish, nizo bo'yicha chatni moderator ko'rishi~~ — Phase 7 da bajarildi.
+- ~~Ega tasdiqlamay qolgan topshirish: eslatma va xodim ro'yxati~~ — Phase 7 da bajarildi.
 - Chatda rasm/fayl yuborish — keyinroq (private S3 va imzolangan havola bilan).
 - Xabarlar uchun email/push xabarnoma (oflayn foydalanuvchiga) — hozir faqat ilova ichida.
 - Payout'ni topshirish yakunlanishiga bog'lash — payout modeli tasdiqlangach (D6).
 - Chatda Telegram/email kabi boshqa kontaktlar — PO qarori kutilmoqda (DECISIONS, kutilayotgan qarorlar).
 - Chat tarixini saqlash muddati — PO qarori kutilmoqda.
 - Yozayotganini ko'rsatish (typing) va onlayn holati — ixtiyoriy, keyinroq.
+
+## Phase 7 dan qolganlar
+
+- Olib tashlangan e'lon egasi uchun e'tiroz (apellyatsiya) oqimi — PO qarori kutilmoqda (moderatsiya siyosati).
+- Chatda boshqa kontaktlar uchun ogohlantirish va avtomatik belgi — PO qarori kutilmoqda.
+- Nizolarni xodimga tayinlash va "menga tayinlangan" filtri.
+- Foydalanuvchiga ogohlantirish yuborish (to'xtatmasdan) — hozir faqat to'xtatish/blok.
+- Statistika grafiklari (kunlik dinamika) va CSV eksport — hozircha faqat joriy sonlar.
+- Audit jurnalini arxivlash/saqlash muddati — Phase 8 (shaxsiy ma'lumotlar qarori bilan).
+- Moderatsiya harakatlari uchun email xabarnoma — hozir faqat ilova ichida.

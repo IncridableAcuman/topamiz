@@ -45,8 +45,9 @@ internal/
   catalog/            kategoriyalar va viloyatlar (uz/ru/en nomlar, xotirada kesh)
   listings/           yo'qolgan/topilgan e'lonlar, rasmlar, imzolangan rasm havolalari
   matching/ claims/ rewards/ payments/ notifications/
-  messaging/          yopiq chat va topshirish kodi (Phase 6)
-  reviews/ moderation/ analytics/      ← keyingi bosqichlarda
+  messaging/          yopiq chat va topshirish kodi (Phase 6); staff.go — shikoyatlar, nizo chati
+  admin/              boshqaruv paneli: modullar statistikasi, audit jurnali, moslik sifati (o'z jadvali yo'q)
+  reviews/ analytics/  ← keyingi bosqichlarda
 ```
 
 ### Qoidalar
@@ -208,10 +209,36 @@ tx: ... + pg_notify('topamiz_events', {to, type, data}) ──commit──▶ ha
 - Frontend: `useRealtime` (RootLayout) qayta ulanishda eksponensial backoff, `resync` da hamma narsani qayta oladi;
   ulanish bor paytda bildirishnoma va o'qilmagan xabar polling'i to'xtaydi.
 
+## Moderatsiya va admin panel (Phase 7)
+
+```
+foydalanuvchi: "Shikoyat qilish" ──▶ listing_reports (bittadan) ──▶ /admin/reports navbati
+moderator: olib tashlash (sabab + izoh) ──▶ status=removed, shikoyatlar actioned, ochiq arizalar rad,
+           egaga bildirishnoma; ega sababni e'lon sahifasida ko'radi ──▶ qayta tiklash mumkin
+xabar shikoyati ──▶ 10 ta oldingi + 5 ta keyingi xabar (audit) ──▶ actioned / dismissed
+nizo ochilgan ariza ──▶ butun chat (tugma bosilganda, audit)
+```
+
+- E'lon moderatsiyasi `listings` modulida (`moderation.go`): moderator ko'rinishi rasmlarni ko'rsatadi,
+  lekin **maxfiy tekshiruv ma'lumotlarini hech qachon** (nizo tekshiruvidagi `viewInvestigate` dan farqli).
+  Olib tashlash `ClosedHook` orqali ochiq arizalarni yopadi, tiklash matching'ni qayta ishga tushiradi.
+- Chatga xodim kirishi ikki darajali (T28): shikoyat konteksti (16 ta xabar) yoki nizo bo'lsa butun chat.
+  Har bir ochilish `conversation.viewed_by_staff` (scope bilan) audit qilinadi; topshirish kodi hech qachon ko'rsatilmaydi.
+  Shikoyatni ko'rib chiqish faqat natijani yozadi; jazo (to'xtatish/blok) foydalanuvchilar bo'limi orqali.
+- Turib qolgan topshirish: ega 24 soatda bir marta eslatma oladi (soatlik ish, `FOR UPDATE SKIP LOCKED`),
+  48 soatdan keyin xodimlar ro'yxatida ko'rinadi. Xodim yakunlay olmaydi (qoida 10).
+- `internal/admin` hech qanday jadvalga ega emas: har modulning `Stats()` metodini parallel chaqiradi
+  (`errgroup`), audit jurnalini `audit.Recorder.List` (prefiks filtri, `LIKE` belgilar ekranlanadi, keyset sahifalash)
+  orqali o'qiydi. Audit jurnali faqat adminlarga (IP va user-agent bor); moderatorlar 403.
+- Moslik sifati: ball oralig'i bo'yicha takliflar, tasdiqlangan arizaga aylanganlar va "xato" deb belgilanganlar —
+  `MATCH_WEIGHTS` ni ma'lumotga qarab sozlash uchun.
+- Frontend: `/admin` bo'limi umumiy tablar bilan (umumiy, shikoyatlar, nizolar, to'lovlar, foydalanuvchilar,
+  audit — oxirgisi faqat admin). Foydalanuvchi menyusida bitta "Boshqaruv paneli" bandi.
+
 ## Bildirishnomalar (`internal/notifications`)
 
 - `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`, `reward.*`, `payment.*`,
-  `message.new`, `handover.*`.
+  `message.new`, `handover.*` (shu jumladan `handover.reminder`), `listing.removed`, `listing.restored`.
 - Yangi bildirishnoma o'sha tranzaksiyada `notification.new` hodisasini yuboradi; polling (60 s) faqat ulanish yo'qda.
 
 ## Tillar
