@@ -18,7 +18,7 @@ var _ claims.DecisionHook = (*Service)(nil)
 
 // ClaimApproved opens (or reopens) the conversation of the claim.
 func (s *Service) ClaimApproved(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error {
-	c, err := s.Claims.Parties(ctx, claimID)
+	c, err := s.Claims.PartiesTx(ctx, q, claimID)
 	if err != nil {
 		return err
 	}

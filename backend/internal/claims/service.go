@@ -92,6 +92,7 @@ var rejectReasons = map[string]bool{"wrong_answers": true, "insufficient_proof":
 
 type Listings interface {
 	MatchRecord(ctx context.Context, id uuid.UUID) (listings.MatchRecord, error)
+	MatchRecordTx(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (listings.MatchRecord, error)
 	Views(ctx context.Context, viewer *auth.Principal, ids []uuid.UUID) (map[uuid.UUID]listings.Listing, error)
 	StaffViews(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]listings.Listing, error)
 	OwnedIDs(ctx context.Context, owner uuid.UUID) ([]uuid.UUID, error)
@@ -193,14 +194,20 @@ type Parties struct {
 
 // Parties returns a claim's participants and status (ErrNotFound if absent).
 func (s *Service) Parties(ctx context.Context, id uuid.UUID) (Parties, error) {
-	c, err := s.q.GetClaim(ctx, id)
+	return s.PartiesTx(ctx, s.q, id)
+}
+
+// PartiesTx is Parties through the caller's transaction (for hooks and
+// ledgers that hold row locks; see listings.MatchRecordTx).
+func (s *Service) PartiesTx(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (Parties, error) {
+	c, err := q.GetClaim(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Parties{}, ErrNotFound
 	}
 	if err != nil {
 		return Parties{}, err
 	}
-	rec, err := s.Listings.MatchRecord(ctx, c.ListingID)
+	rec, err := s.Listings.MatchRecordTx(ctx, q, c.ListingID)
 	if err != nil && !errors.Is(err, listings.ErrNotFound) {
 		return Parties{}, err
 	}
@@ -1056,7 +1063,7 @@ func (s *Service) Expire(ctx context.Context) (int, error) {
 			if err := s.event(ctx, q, c.ID, nil, RoleSystem, "expired", map[string]any{"waiting_for": waiting}); err != nil {
 				return err
 			}
-			rec, err := s.Listings.MatchRecord(ctx, c.ListingID)
+			rec, err := s.Listings.MatchRecordTx(ctx, q, c.ListingID)
 			if err != nil {
 				return err
 			}

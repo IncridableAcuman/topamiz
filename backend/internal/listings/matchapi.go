@@ -37,7 +37,14 @@ func deref(p *string) string {
 
 // MatchRecord loads one listing for matching; ErrNotFound if it never existed.
 func (s *Service) MatchRecord(ctx context.Context, id uuid.UUID) (MatchRecord, error) {
-	r, err := s.q.GetListingForMatch(ctx, id)
+	return s.MatchRecordTx(ctx, s.q, id)
+}
+
+// MatchRecordTx reads through the caller's transaction. Code holding row
+// locks must use it: a second pooled connection can starve the pool when
+// many such transactions wait on the same lock.
+func (s *Service) MatchRecordTx(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (MatchRecord, error) {
+	r, err := q.GetListingForMatch(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return MatchRecord{}, ErrNotFound
 	}

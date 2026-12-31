@@ -87,6 +87,7 @@ func Commission(amount int64, bps int) (commission, finder int64) {
 
 type Claims interface {
 	Parties(ctx context.Context, id uuid.UUID) (claims.Parties, error)
+	PartiesTx(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (claims.Parties, error)
 }
 
 type Notifier interface {

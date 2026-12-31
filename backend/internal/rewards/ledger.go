@@ -45,8 +45,8 @@ func (l Ledger) Payable(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (int
 	return pay.Amount, nil
 }
 
-func (l Ledger) parties(ctx context.Context, a sqlc.RewardAgreement) claims.Parties {
-	c, err := l.s.Claims.Parties(ctx, a.ClaimID)
+func (l Ledger) parties(ctx context.Context, q *sqlc.Queries, a sqlc.RewardAgreement) claims.Parties {
+	c, err := l.s.Claims.PartiesTx(ctx, q, a.ClaimID)
 	if err != nil {
 		return claims.Parties{ID: a.ClaimID, ClaimantID: a.OwnerID, FinderID: a.FinderID}
 	}
@@ -70,7 +70,7 @@ func (l Ledger) Paid(ctx context.Context, q *sqlc.Queries, id uuid.UUID, provide
 	if err := l.s.event(ctx, q, a.ID, RoleProvider, "paid", &pay.Amount, ""); err != nil {
 		return err
 	}
-	c := l.parties(ctx, a)
+	c := l.parties(ctx, q, a)
 	for _, to := range []uuid.UUID{a.OwnerID, a.FinderID} {
 		if err := l.s.notify(ctx, q, to, KindPaid, c, &pay.Amount); err != nil {
 			return err
@@ -117,7 +117,7 @@ func (l Ledger) Refunded(ctx context.Context, q *sqlc.Queries, id uuid.UUID, pro
 	if err := l.s.event(ctx, q, a.ID, RoleProvider, "refunded", &pay.Amount, ""); err != nil {
 		return err
 	}
-	c := l.parties(ctx, a)
+	c := l.parties(ctx, q, a)
 	for _, to := range []uuid.UUID{a.OwnerID, a.FinderID} {
 		if err := l.s.notify(ctx, q, to, KindRefunded, c, &pay.Amount); err != nil {
 			return err

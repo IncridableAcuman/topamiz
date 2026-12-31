@@ -33,7 +33,7 @@ func (s *Service) requestRefund(ctx context.Context, q *sqlc.Queries, pay sqlc.P
 	if err := s.event(ctx, q, a.ID, role, "refund_requested", &pay.Amount, ""); err != nil {
 		return err
 	}
-	c := Ledger{s}.parties(ctx, a)
+	c := Ledger{s}.parties(ctx, q, a)
 	for _, to := range []uuid.UUID{a.OwnerID, a.FinderID} {
 		if err := s.notify(ctx, q, to, KindRefundRequested, c, &pay.Amount); err != nil {
 			return err

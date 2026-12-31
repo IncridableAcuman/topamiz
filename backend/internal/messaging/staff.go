@@ -281,7 +281,7 @@ func (s *Service) RemindStalled(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, h := range due {
-			c, err := s.Claims.Parties(ctx, h.ClaimID)
+			c, err := s.Claims.PartiesTx(ctx, q, h.ClaimID)
 			if err != nil {
 				return err
 			}
