@@ -5,6 +5,7 @@ package contactguard
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -48,11 +49,36 @@ func FindCard(s string) bool {
 		for i := range groups {
 			d := ""
 			for j := i; j < len(groups) && len(d) < 19; j++ {
-				if d += groups[j]; len(d) >= 16 && len(d) <= 19 && luhn(d) {
+				if d += groups[j]; len(d) >= 16 && len(d) <= 19 && cardPrefix(d) && luhn(d) {
 					return true
 				}
 			}
 		}
+	}
+	return false
+}
+
+// cardPrefix reports whether d starts like a payment card issued in or
+// accepted in Uzbekistan (IIN ranges), so long serial numbers that happen
+// to pass the Luhn check are not mistaken for cards.
+func cardPrefix(d string) bool {
+	p2, _ := strconv.Atoi(d[:2])
+	p4, _ := strconv.Atoi(d[:4])
+	switch {
+	case p4 == 8600 || p4 == 5614: // Uzcard
+		return true
+	case p4 == 9860: // Humo
+		return true
+	case d[0] == '4': // Visa
+		return true
+	case p2 >= 51 && p2 <= 55, p4 >= 2221 && p4 <= 2720: // Mastercard
+		return true
+	case p4 >= 2200 && p4 <= 2204: // Mir
+		return true
+	case p2 == 62: // UnionPay
+		return true
+	case p4 >= 3528 && p4 <= 3589: // JCB
+		return true
 	}
 	return false
 }

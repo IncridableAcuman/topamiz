@@ -16,6 +16,7 @@ func TestFind(t *testing.T) {
 		"Qora Samsung S23, 128 GB, 2023-yil":          "",
 		"Mukofot 100 000 so'm":                        "",
 		"Seriya raqami 12345678":                      "",
+		"Qora Samsung 17987022851257498":              "", // Luhn-valid 17 digits, no card prefix (an E2E run id)
 		"":                                            "",
 	}
 	for in, want := range cases {
