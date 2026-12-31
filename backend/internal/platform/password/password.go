@@ -19,6 +19,10 @@ type Params struct {
 	Parallelism uint8
 	SaltLength  uint32
 	KeyLength   uint32
+	// MaxConcurrent bounds simultaneous hashes (each needs Memory KiB):
+	// a burst of logins must not push a small instance out of memory.
+	// 0 means 4.
+	MaxConcurrent int
 }
 
 // DefaultParams follow the OWASP recommendation for Argon2id
@@ -33,16 +37,32 @@ var (
 	ErrInvalidFormat = errors.New("password: invalid hash format")
 )
 
-type Hasher struct{ p Params }
+type Hasher struct {
+	p     Params
+	slots chan struct{}
+}
 
-func NewHasher(p Params) *Hasher { return &Hasher{p: p} }
+func NewHasher(p Params) *Hasher {
+	n := p.MaxConcurrent
+	if n <= 0 {
+		n = 4
+	}
+	return &Hasher{p: p, slots: make(chan struct{}, n)}
+}
+
+// idKey runs Argon2id in one of the bounded slots.
+func (h *Hasher) idKey(plain, salt []byte, t, m uint32, p uint8, n uint32) []byte {
+	h.slots <- struct{}{}
+	defer func() { <-h.slots }()
+	return argon2.IDKey(plain, salt, t, m, p, n)
+}
 
 func (h *Hasher) Hash(plain string) (string, error) {
 	salt := make([]byte, h.p.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("password: salt: %w", err)
 	}
-	key := argon2.IDKey([]byte(plain), salt, h.p.Iterations, h.p.Memory, h.p.Parallelism, h.p.KeyLength)
+	key := h.idKey([]byte(plain), salt, h.p.Iterations, h.p.Memory, h.p.Parallelism, h.p.KeyLength)
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, h.p.Memory, h.p.Iterations, h.p.Parallelism, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
@@ -55,7 +75,7 @@ func (h *Hasher) Verify(plain, encoded string) (needsRehash bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	other := argon2.IDKey([]byte(plain), salt, p.Iterations, p.Memory, p.Parallelism, uint32(len(key)))
+	other := h.idKey([]byte(plain), salt, p.Iterations, p.Memory, p.Parallelism, uint32(len(key)))
 	if subtle.ConstantTimeCompare(key, other) != 1 {
 		return false, ErrMismatch
 	}
@@ -66,7 +86,7 @@ func (h *Hasher) Verify(plain, encoded string) (needsRehash bool, err error) {
 // user does not exist so response timing does not reveal registered emails.
 func (h *Hasher) DummyVerify(plain string) {
 	salt := make([]byte, h.p.SaltLength)
-	_ = argon2.IDKey([]byte(plain), salt, h.p.Iterations, h.p.Memory, h.p.Parallelism, h.p.KeyLength)
+	_ = h.idKey([]byte(plain), salt, h.p.Iterations, h.p.Memory, h.p.Parallelism, h.p.KeyLength)
 }
 
 func decode(s string) (Params, []byte, []byte, error) {

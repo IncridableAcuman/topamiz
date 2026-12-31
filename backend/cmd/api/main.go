@@ -126,6 +126,7 @@ func run() error {
 		}),
 		Hasher: password.NewHasher(password.Params{
 			Memory: cfg.Auth.Argon2Memory, Iterations: cfg.Auth.Argon2Time, Parallelism: cfg.Auth.Argon2Threads, SaltLength: 16, KeyLength: 32,
+			MaxConcurrent: cfg.Auth.Argon2MaxConcurrent,
 		}),
 		Issuer:   token.NewIssuer(cfg.Auth.JWTSecret, cfg.Auth.JWTIssuer, cfg.Auth.AccessTTL),
 		Identity: identity.DefaultConfig(cfg.AppBaseURL, cfg.Auth.RefreshTTL, cfg.Auth.SessionMaxAge),

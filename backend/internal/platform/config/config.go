@@ -78,6 +78,9 @@ type AuthConfig struct {
 	Argon2Memory  uint32 // KiB
 	Argon2Time    uint32
 	Argon2Threads uint8
+	// Argon2MaxConcurrent (ARGON2_MAX_CONCURRENT): simultaneous hashes; with
+	// 64 MiB each, 3 fits a 512 MB instance.
+	Argon2MaxConcurrent int
 }
 
 // PaymentsConfig: PAYMENTS_MODE is "disabled" (default) or "sandbox". Live
@@ -185,16 +188,17 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			AllowedOrigins: l.list("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173"}),
 		},
 		Auth: AuthConfig{
-			JWTSecret:     []byte(l.required("JWT_SECRET")),
-			JWTIssuer:     l.str("JWT_ISSUER", "topamiz"),
-			AccessTTL:     l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
-			RefreshTTL:    l.dur("REFRESH_TOKEN_TTL", 30*24*time.Hour),
-			SessionMaxAge: l.dur("SESSION_MAX_AGE", 90*24*time.Hour),
-			CookieSecure:  l.bool("COOKIE_SECURE", true),
-			CookieDomain:  l.str("COOKIE_DOMAIN", ""),
-			Argon2Memory:  uint32(l.int("ARGON2_MEMORY_KIB", 64*1024)),
-			Argon2Time:    uint32(l.int("ARGON2_ITERATIONS", 3)),
-			Argon2Threads: uint8(l.int("ARGON2_PARALLELISM", 2)),
+			JWTSecret:           []byte(l.required("JWT_SECRET")),
+			JWTIssuer:           l.str("JWT_ISSUER", "topamiz"),
+			AccessTTL:           l.dur("ACCESS_TOKEN_TTL", 15*time.Minute),
+			RefreshTTL:          l.dur("REFRESH_TOKEN_TTL", 30*24*time.Hour),
+			SessionMaxAge:       l.dur("SESSION_MAX_AGE", 90*24*time.Hour),
+			CookieSecure:        l.bool("COOKIE_SECURE", true),
+			CookieDomain:        l.str("COOKIE_DOMAIN", ""),
+			Argon2Memory:        uint32(l.int("ARGON2_MEMORY_KIB", 64*1024)),
+			Argon2Time:          uint32(l.int("ARGON2_ITERATIONS", 3)),
+			Argon2Threads:       uint8(l.int("ARGON2_PARALLELISM", 2)),
+			Argon2MaxConcurrent: l.int("ARGON2_MAX_CONCURRENT", 4),
 		},
 		SMTP: SMTPConfig{
 			Host:     l.str("SMTP_HOST", "localhost"),

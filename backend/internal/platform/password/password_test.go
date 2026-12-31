@@ -3,6 +3,8 @@ package password
 import (
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -47,5 +49,40 @@ func TestInvalidFormats(t *testing.T) {
 		if _, err := h.Verify("pw", s); !errors.Is(err, ErrInvalidFormat) {
 			t.Errorf("%q: expected ErrInvalidFormat, got %v", s, err)
 		}
+	}
+}
+
+func TestHasherBoundsConcurrency(t *testing.T) {
+	h := NewHasher(Params{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32, MaxConcurrent: 2})
+	var peak atomic.Int32
+	orig := h.slots
+	// Watch occupancy while 10 hashes run at once.
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			default:
+				if n := int32(len(orig)); n > peak.Load() {
+					peak.Store(n)
+				}
+			}
+		}
+	}()
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := h.Hash("Parol2026x"); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	close(done)
+	if peak.Load() > 2 || cap(orig) != 2 {
+		t.Fatalf("peak %d concurrent hashes, want <= 2", peak.Load())
 	}
 }
