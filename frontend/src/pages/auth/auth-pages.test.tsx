@@ -175,7 +175,7 @@ describe('email links', () => {
   it('verifies the email exactly once', async () => {
     const m = mockApi({ 'POST /api/v1/auth/verify-email': () => json(200, { message: 'ok', email: 'ali@topamiz.uz' }) })
     const { router } = renderApp('/verify-email?token=abc')
-    expect(await screen.findByRole('heading', { name: 'Email tasdiqlandi' }, { timeout: 4000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Email tasdiqlandi' })).toBeInTheDocument()
     expect(m.count('POST /api/v1/auth/verify-email')).toBe(1)
     expect(m.calls.find((c) => c.key === 'POST /api/v1/auth/verify-email')!.body).toEqual({ token: 'abc' })
     expect(router.state.location.search).toBe('') // token scrubbed from the address bar

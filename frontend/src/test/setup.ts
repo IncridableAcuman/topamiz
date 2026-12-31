@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 import i18n, { loadLanguage } from '@/i18n'
+
+// Pages are lazy routes: the first findBy* waits for a module to be
+// transformed and imported, which on a busy machine (CI, tests running next
+// to the Go suite) takes well over the default 1 s. Queries still resolve as
+// soon as the element appears; only a genuinely missing element waits longer.
+configure({ asyncUtilTimeout: 5000 })
 
 // Existing assertions are written against the Uzbek copy. Every language is
 // loaded up front so tests can switch synchronously.
