@@ -40,11 +40,12 @@ const AvatarMaxBytes = 5 << 20
 var avatarOpts = imaging.Options{MaxBytes: AvatarMaxBytes, MaxSide: 512, MinSide: 64, Quality: 85}
 
 type Service struct {
-	pool  *pgxpool.Pool
-	q     *sqlc.Queries
-	store storage.Storage
-	audit *audit.Recorder
-	log   *slog.Logger
+	pool      *pgxpool.Pool
+	q         *sqlc.Queries
+	store     storage.Storage
+	audit     *audit.Recorder
+	log       *slog.Logger
+	bootstrap []string // normalized BOOTSTRAP_ADMIN_EMAILS
 }
 
 func NewService(pool *pgxpool.Pool, store storage.Storage, rec *audit.Recorder, log *slog.Logger) *Service {

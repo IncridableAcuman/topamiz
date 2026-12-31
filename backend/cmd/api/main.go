@@ -79,11 +79,13 @@ func run() error {
 		return err
 	}
 
-	dataBox, err := secretbox.New(cfg.DataKey)
+	dataBox, err := secretbox.NewRing(cfg.DataKeys, cfg.DataKeyID)
 	if err != nil {
 		return err
 	}
-	if os.Getenv("DATA_ENCRYPTION_KEY") == "" {
+	// Key IDs only — never key material.
+	log.Info("data encryption", "active_key", dataBox.ActiveKey(), "keys", fmt.Sprint(dataBox.KeyIDs()))
+	if os.Getenv("DATA_ENCRYPTION_KEY") == "" && os.Getenv("DATA_ENCRYPTION_KEYS") == "" {
 		log.Warn("DATA_ENCRYPTION_KEY is not set: using a key derived from JWT_SECRET (development only); changing JWT_SECRET makes stored verification answers unreadable")
 	}
 
@@ -99,18 +101,23 @@ func run() error {
 		Version:        version,
 		AllowedOrigins: cfg.CORS.AllowedOrigins,
 		TrustProxy:     cfg.TrustProxy,
+		ProxyHops:      cfg.ProxyHops,
+		ClientIPHeader: cfg.ClientIPHeader,
 		Checkers: []health.Checker{
 			health.CheckFunc{N: "postgres", F: pool.Ping},
 			health.CheckFunc{N: "redis", F: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }},
 			health.CheckFunc{N: "storage", F: store.Ping},
 		},
-		Pool:        pool,
-		Limits:      ratelimit.Scaled(ratelimit.NewRedisStore(rdb), int64(cfg.RateLimitMultiplier)),
-		Storage:     store,
-		MediaSecret: cfg.Auth.JWTSecret,
-		DataBox:     dataBox,
-		Payme:       paymeCfg,
-		Claims:      claims.Config{ReviewTTL: cfg.Claims.ReviewTTL, AnswerTTL: cfg.Claims.AnswerTTL, AppBaseURL: cfg.AppBaseURL},
+		Pool:            pool,
+		Limits:          ratelimit.Scaled(ratelimit.NewRedisStore(rdb), int64(cfg.RateLimitMultiplier)),
+		Storage:         store,
+		MediaSecret:     cfg.Auth.JWTSecret,
+		DataBox:         dataBox,
+		BootstrapAdmins: cfg.BootstrapAdmins,
+		PublicDir:       cfg.PublicDir,
+		HSTS:            cfg.Env == config.EnvProduction,
+		Payme:           paymeCfg,
+		Claims:          claims.Config{ReviewTTL: cfg.Claims.ReviewTTL, AnswerTTL: cfg.Claims.AnswerTTL, AppBaseURL: cfg.AppBaseURL},
 		Matching: matching.Config{
 			Weights: weights, MinScore: cfg.Matching.MinScore, EmailScore: cfg.Matching.EmailScore, AppBaseURL: cfg.AppBaseURL,
 		},
@@ -124,6 +131,17 @@ func run() error {
 		Identity: identity.DefaultConfig(cfg.AppBaseURL, cfg.Auth.RefreshTTL, cfg.Auth.SessionMaxAge),
 		Cookie:   identity.CookieConfig{Secure: cfg.Auth.CookieSecure, Domain: cfg.Auth.CookieDomain},
 	})
+
+	if n, err := application.Listings.EncryptLegacyPrivate(ctx); err != nil {
+		return fmt.Errorf("encrypting legacy listing private details: %w", err)
+	} else if n > 0 {
+		log.Info("listing private details encrypted", "count", n)
+	}
+	if n, err := application.Users.PromoteBootstrapAdmins(ctx); err != nil {
+		log.Warn("bootstrap admins failed", "err", err)
+	} else if n > 0 {
+		log.Info("bootstrap admins promoted", "count", n)
+	}
 
 	go application.Matching.Run(ctx)
 	go application.Realtime.Run(ctx, pool)

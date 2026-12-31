@@ -38,6 +38,17 @@ type Config struct {
 	// DATA_ENCRYPTION_KEY, base64; required in production. Development and
 	// test derive one from JWT_SECRET when it is unset.
 	DataKey []byte
+	// DataKeys is the key ring by ID: DATA_ENCRYPTION_KEY is ID 1 and
+	// DATA_ENCRYPTION_KEYS adds "2:<base64>,3:<base64>" for rotation.
+	// DataKeyID (DATA_ENCRYPTION_KEY_ID, default: highest ID) seals new values.
+	DataKeys  map[byte][]byte
+	DataKeyID byte
+	// BootstrapAdmins (BOOTSTRAP_ADMIN_EMAILS) are made admins once their
+	// email is verified — never on registration alone.
+	BootstrapAdmins []string
+	// PublicDir (PUBLIC_DIR) serves the built web app from the API process,
+	// so the site and the API share one origin in production.
+	PublicDir string
 	// Claims tuning.
 	Claims ClaimsConfig
 	// Payments: online reward payments (D4).
@@ -49,6 +60,11 @@ type Config struct {
 	// TrustProxy enables X-Forwarded-For / X-Real-IP handling. Enable only
 	// behind a reverse proxy that overwrites these headers.
 	TrustProxy bool
+	// ProxyHops (TRUSTED_PROXY_HOPS, default 1): which X-Forwarded-For entry,
+	// counted from the right, is the client. ClientIPHeader (CLIENT_IP_HEADER)
+	// instead names one header the edge proxy always overwrites.
+	ProxyHops      int
+	ClientIPHeader string
 }
 
 type AuthConfig struct {
@@ -212,8 +228,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			ReviewTTL: l.dur("CLAIM_REVIEW_TTL", 14*24*time.Hour),
 			AnswerTTL: l.dur("CLAIM_ANSWER_TTL", 7*24*time.Hour),
 		},
-		AppBaseURL: strings.TrimRight(l.str("APP_BASE_URL", "http://localhost:5173"), "/"),
-		TrustProxy: l.bool("TRUST_PROXY", false),
+		AppBaseURL:     strings.TrimRight(l.str("APP_BASE_URL", "http://localhost:5173"), "/"),
+		TrustProxy:     l.bool("TRUST_PROXY", false),
+		ProxyHops:      l.int("TRUSTED_PROXY_HOPS", 1),
+		ClientIPHeader: l.str("CLIENT_IP_HEADER", ""),
 	}
 
 	if len(cfg.Auth.JWTSecret) > 0 && len(cfg.Auth.JWTSecret) < 32 {
@@ -226,17 +244,57 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		l.errs = append(l.errs, errors.New("REFRESH_TOKEN_TTL: must not exceed SESSION_MAX_AGE"))
 	}
 
-	if raw := l.str("DATA_ENCRYPTION_KEY", ""); raw != "" {
-		k, err := base64.StdEncoding.DecodeString(raw)
+	cfg.DataKeys = map[byte][]byte{}
+	decodeKey := func(name, raw string) []byte {
+		k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
 		if err != nil || len(k) != 32 {
-			l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY: must be 32 bytes, base64 (openssl rand -base64 32)"))
+			l.errs = append(l.errs, fmt.Errorf("%s: must be 32 bytes, base64 (openssl rand -base64 32)", name))
+			return nil
 		}
-		cfg.DataKey = k
-	} else if cfg.Env == EnvProduction {
-		l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY: required in production"))
-	} else if len(cfg.Auth.JWTSecret) >= 32 {
-		cfg.DataKey, _ = hkdf.Key(sha256.New, cfg.Auth.JWTSecret, nil, "topamiz-data-key-v1", 32)
+		return k
 	}
+	if raw := l.str("DATA_ENCRYPTION_KEY", ""); raw != "" {
+		cfg.DataKeys[1] = decodeKey("DATA_ENCRYPTION_KEY", raw)
+	}
+	for _, item := range l.list("DATA_ENCRYPTION_KEYS", nil) {
+		idStr, raw, ok := strings.Cut(item, ":")
+		id, err := strconv.Atoi(strings.TrimSpace(idStr))
+		if !ok || err != nil || id < 1 || id > 255 {
+			l.errs = append(l.errs, errors.New(`DATA_ENCRYPTION_KEYS: entries are "<id 1-255>:<base64 key>"`))
+			continue
+		}
+		if _, dup := cfg.DataKeys[byte(id)]; dup {
+			l.errs = append(l.errs, fmt.Errorf("DATA_ENCRYPTION_KEYS: key %d given twice", id))
+			continue
+		}
+		cfg.DataKeys[byte(id)] = decodeKey(fmt.Sprintf("DATA_ENCRYPTION_KEYS[%d]", id), raw)
+	}
+	if len(cfg.DataKeys) == 0 {
+		if cfg.Env == EnvProduction {
+			// Never invent a production key: records sealed with it would be
+			// lost with the next deploy.
+			l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY: required in production"))
+		} else if len(cfg.Auth.JWTSecret) >= 32 {
+			k, _ := hkdf.Key(sha256.New, cfg.Auth.JWTSecret, nil, "topamiz-data-key-v1", 32)
+			cfg.DataKeys[1] = k
+		}
+	}
+	if len(cfg.DataKeys) > 0 {
+		for id := range cfg.DataKeys {
+			cfg.DataKeyID = max(cfg.DataKeyID, id)
+		}
+		if raw := l.str("DATA_ENCRYPTION_KEY_ID", ""); raw != "" {
+			id, err := strconv.Atoi(raw)
+			if _, ok := cfg.DataKeys[byte(id)]; err != nil || id < 1 || id > 255 || !ok {
+				l.errs = append(l.errs, errors.New("DATA_ENCRYPTION_KEY_ID: must name a configured key"))
+			} else {
+				cfg.DataKeyID = byte(id)
+			}
+		}
+		cfg.DataKey = cfg.DataKeys[cfg.DataKeyID]
+	}
+	cfg.BootstrapAdmins = l.list("BOOTSTRAP_ADMIN_EMAILS", nil)
+	cfg.PublicDir = l.str("PUBLIC_DIR", "")
 	if cfg.Claims.ReviewTTL < time.Hour || cfg.Claims.AnswerTTL < time.Hour {
 		l.errs = append(l.errs, errors.New("CLAIM_REVIEW_TTL / CLAIM_ANSWER_TTL: at least 1h"))
 	}
@@ -276,6 +334,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 		if cfg.Auth.Argon2Memory < 19*1024 {
 			l.errs = append(l.errs, errors.New("ARGON2_MEMORY_KIB: at least 19456 in production"))
+		}
+		if !strings.HasPrefix(cfg.AppBaseURL, "https://") {
+			l.errs = append(l.errs, errors.New("APP_BASE_URL: must be https in production"))
+		}
+		if strings.Contains(cfg.Database.URL, "sslmode=disable") {
+			l.errs = append(l.errs, errors.New("DATABASE_URL: TLS is required in production (sslmode=require or verify-full)"))
 		}
 		for _, o := range cfg.CORS.AllowedOrigins {
 			if o == "*" {

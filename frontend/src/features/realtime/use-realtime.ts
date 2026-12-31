@@ -8,7 +8,9 @@ import { useRealtimeStore } from './store'
 const MAX_DELAY = 30_000
 
 /** ws(s):// URL of the API's realtime endpoint. */
-export const realtimeURL = (ticket: string, base = API_URL) => `${base.replace(/^http/, 'ws')}/api/v1/realtime?ticket=${encodeURIComponent(ticket)}`
+/** Same-origin builds (empty VITE_API_URL) connect to the page's own host. */
+export const realtimeURL = (ticket: string, base = API_URL) =>
+  `${(base || window.location.origin).replace(/^http/, 'ws')}/api/v1/realtime?ticket=${encodeURIComponent(ticket)}`
 
 /**
  * Keeps one WebSocket open while signed in. A short-lived ticket is fetched

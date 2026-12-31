@@ -41,5 +41,7 @@ describe('realtimeURL', () => {
   it('switches the scheme and escapes the ticket', () => {
     expect(realtimeURL('a.b+c', 'https://api.topamiz.uz')).toBe('wss://api.topamiz.uz/api/v1/realtime?ticket=a.b%2Bc')
     expect(realtimeURL('t', 'http://localhost:8080')).toBe('ws://localhost:8080/api/v1/realtime?ticket=t')
+    // Same-origin build: the page's own host (jsdom: http://localhost:3000).
+    expect(realtimeURL('t', '')).toBe(`${window.location.origin.replace(/^http/, 'ws')}/api/v1/realtime?ticket=t`)
   })
 })

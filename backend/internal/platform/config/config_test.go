@@ -167,3 +167,47 @@ func TestPaymentsMode(t *testing.T) {
 		t.Fatalf("live must be refused: %v", err)
 	}
 }
+
+func TestDataEncryptionKeyRing(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	k2 := "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=" // "2" × 32
+	c, err := Load(env(with("DATA_ENCRYPTION_KEYS", "2:"+k2)))
+	if err != nil || len(c.DataKeys) != 2 || c.DataKeyID != 2 || string(c.DataKey) != strings.Repeat("2", 32) {
+		t.Fatalf("ring: %v keys=%d active=%d", err, len(c.DataKeys), c.DataKeyID)
+	}
+	// Keep sealing with key 1 while key 2 is being distributed.
+	if c, err = Load(env(with("DATA_ENCRYPTION_KEYS", "2:"+k2, "DATA_ENCRYPTION_KEY_ID", "1"))); err != nil || c.DataKeyID != 1 {
+		t.Fatalf("explicit active: %v %d", err, c.DataKeyID)
+	}
+	for _, bad := range [][]string{
+		{"DATA_ENCRYPTION_KEYS", "x:" + k2},
+		{"DATA_ENCRYPTION_KEYS", "1:" + k2},
+		{"DATA_ENCRYPTION_KEYS", "2:short"},
+		{"DATA_ENCRYPTION_KEY_ID", "5"},
+	} {
+		if _, err := Load(env(with(bad...))); err == nil || !strings.Contains(err.Error(), "DATA_ENCRYPTION_KEY") {
+			t.Fatalf("%v accepted: %v", bad, err)
+		}
+	}
+}
+
+func TestProductionRequiresTLSAndHTTPS(t *testing.T) {
+	m := map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://x?sslmode=disable", "REDIS_URL": "redis://x",
+		"JWT_SECRET": strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "APP_BASE_URL": "http://topamiz.example",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}
+	_, err := Load(env(m))
+	if err == nil || !strings.Contains(err.Error(), "sslmode") || !strings.Contains(err.Error(), "APP_BASE_URL") {
+		t.Fatalf("want TLS and https errors, got %v", err)
+	}
+}

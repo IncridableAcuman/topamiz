@@ -35,6 +35,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
+	"github.com/topamiz/topamiz/backend/internal/platform/webapp"
 	"github.com/topamiz/topamiz/backend/internal/rewards"
 	"github.com/topamiz/topamiz/backend/internal/users"
 )
@@ -59,7 +60,16 @@ type Deps struct {
 	Matching    matching.Config
 	// DataBox encrypts verification answers at rest.
 	DataBox *secretbox.Box
-	Claims  claims.Config
+	// BootstrapAdmins become admins once their email is verified.
+	BootstrapAdmins []string
+	// PublicDir, if set, serves the built web app (same origin as the API).
+	PublicDir string
+	// HSTS adds Strict-Transport-Security (production behind TLS).
+	HSTS bool
+	// ProxyHops / ClientIPHeader: how to read the client IP behind TrustProxy.
+	ProxyHops      int
+	ClientIPHeader string
+	Claims         claims.Config
 	// Payme is nil while online payments are disabled (PAYMENTS_MODE).
 	Payme     *payme.Config
 	SyncEmail bool // tests
@@ -75,6 +85,8 @@ type App struct {
 	// Realtime delivers WebSocket events; Run it in the background.
 	Realtime  *realtime.Hub
 	Messaging *messaging.Service // RemindStalled runs hourly
+	Listings  *listings.Service  // EncryptLegacyPrivate runs at startup
+	Users     *users.Service     // PromoteBootstrapAdmins runs at startup and after verification
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -83,19 +95,20 @@ func New(d Deps) *App {
 	rec := audit.NewRecorder(d.Log)
 	authn := auth.NewAuthenticator(d.Issuer, sqlc.New(d.Pool))
 
+	usersSvc := users.NewService(d.Pool, d.Storage, rec, d.Log)
+	usersSvc.SetBootstrapAdmins(d.BootstrapAdmins)
 	identitySvc := identity.NewService(identity.Deps{
 		Pool: d.Pool, Hasher: d.Hasher, Issuer: d.Issuer, Mailer: d.Mailer, Limits: d.Limits,
-		Audit: rec, Log: d.Log, Config: d.Identity, SyncEmail: d.SyncEmail,
+		Audit: rec, Log: d.Log, Config: d.Identity, SyncEmail: d.SyncEmail, OnVerified: usersSvc.PromoteIfBootstrap,
 	})
 	identityH := identity.NewHandler(identitySvc, authn, d.Limits, d.Cookie, d.AllowedOrigins)
-	usersSvc := users.NewService(d.Pool, d.Storage, rec, d.Log)
 	usersH := users.NewHandler(usersSvc, authn, d.Limits)
 	catalogSvc := catalog.NewService(sqlc.New(d.Pool))
 	notificationsSvc := notifications.NewService(d.Pool)
 	matchQueue := matching.NewQueue()
 	listingsSvc := listings.NewService(listings.Deps{
 		Pool: d.Pool, Catalog: catalogSvc, Profiles: usersSvc, Storage: d.Storage, Audit: rec,
-		Limits: d.Limits, Secret: d.MediaSecret, Hook: matchQueue, Notifier: notificationsSvc, Log: d.Log,
+		Limits: d.Limits, Secret: d.MediaSecret, Hook: matchQueue, Notifier: notificationsSvc, Box: d.DataBox, Log: d.Log,
 	})
 	listingsH := listings.NewHandler(listingsSvc, authn, d.Limits)
 	matchCfg := d.Matching
@@ -137,17 +150,32 @@ func New(d Deps) *App {
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
+	if d.PublicDir != "" {
+		site, err := webapp.Handler(d.PublicDir, http.HandlerFunc(httpx.NotFound))
+		if err != nil {
+			panic(err) // startup configuration error: PUBLIC_DIR without a build
+		}
+		r.NotFound(site.ServeHTTP)
+	}
 	r.MethodNotAllowed(httpx.MethodNotAllowed)
 
 	r.Use(httpx.RequestID)
 	if d.TrustProxy {
-		r.Use(middleware.RealIP)
+		r.Use(httpx.TrustedProxy(d.ProxyHops, d.ClientIPHeader))
 	}
 	r.Use(httpx.ClientMeta)
 	r.Use(i18n.Middleware)
 	r.Use(httpx.Logger(d.Log))
 	r.Use(httpx.Recoverer(d.Log))
 	r.Use(httpx.SecureHeaders)
+	if d.HSTS {
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+				next.ServeHTTP(w, r)
+			})
+		})
+	}
 	r.Use(httpx.MaxBodySize(maxBodyBytes))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.AllowedOrigins,
@@ -184,7 +212,7 @@ func New(d Deps) *App {
 		}, authn).Routes(r)
 	})
 	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc,
-		Realtime: hub, Messaging: messagingSvc}
+		Realtime: hub, Messaging: messagingSvc, Listings: listingsSvc, Users: usersSvc}
 }
 
 type meta struct {
