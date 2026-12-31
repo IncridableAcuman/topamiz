@@ -19,8 +19,8 @@ export default defineConfig({
     locale: 'uz-UZ',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: fullStack ? undefined : /(auth|listings)\.e2e\.ts/ },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: /(auth|listings)\.e2e\.ts/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: fullStack ? undefined : /(auth|listings|matching)\.e2e\.ts/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: /(auth|listings|matching)\.e2e\.ts/ },
   ],
   webServer: [
     {
