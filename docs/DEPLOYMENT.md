@@ -166,6 +166,7 @@ curl -sI https://topamiz.onrender.com/ | grep -i -E 'strict-transport|content-se
 | `CLAIM_REVIEW_TTL` / `CLAIM_ANSWER_TTL` | 336h / 168h | standart | T17 |
 | `PAYMENTS_MODE` | `disabled` | `disabled` | `sandbox` sinov uchun; `live` rad etiladi |
 | `PAYME_MERCHANT_ID` / `PAYME_KEY` / `PAYME_CHECKOUT_URL` / `PAYME_ACCOUNT_FIELD` | — / — / test URL / `order_id` | — | Faqat sandbox'da |
+| `PAYME_ALLOWED_IPS` | bo'sh (hamma) | to'lov yoqilganda | Payme callback manzillari (IP/CIDR, vergul bilan). Production'da to'lov yoqilsa majburiy; Payme'dan rasman oling |
 
 Zaxira workflow secretlari (GitHub Actions): [BACKUP_AND_RECOVERY.md](operations/BACKUP_AND_RECOVERY.md).
 Frontend build: `VITE_API_URL` Dockerfile'da bo'sh (bitta origin). Alohida domen'da API bo'lsa to'liq URL

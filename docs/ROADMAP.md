@@ -98,7 +98,7 @@ anonimlashtirish orqali o'chirish. Hisobot: `docs/audits/PHASE_8_INITIAL_AUDIT.m
   saqlash muddatlari.
 - PO qarorlari: MEDIUM-1 (ro'yxatdan o'tishda email mavjudligi), MEDIUM-6 (moderatorning maxfiy javoblarga kirishi).
 
-**Real pul uchun (alohida):** Payme shartnomasi, payout modeli (D6), fiskalizatsiya, Payme IP allowlist (MEDIUM-5).
+**Real pul uchun (alohida):** Payme shartnomasi, payout modeli (D6), fiskalizatsiya, Payme callback IP manzillari (allowlist kodi tayyor — `PAYME_ALLOWED_IPS`).
 
 **Keyinroq:** saqlash muddatlari uchun tozalash ishlari (qaror bilan), ma'lumot eksporti, frontend xato
 yig'ish, WebSocket ko'p ulanishli yuklama testi, Render+Neon'da qayta o'lchov, admin "Tizim" sahifasi (UI),

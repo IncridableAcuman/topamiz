@@ -237,3 +237,39 @@ func TestProductionRenderNeonConfig(t *testing.T) {
 		t.Fatalf("plain S3 accepted: %v", err)
 	}
 }
+
+func TestPaymeAllowedIPs(t *testing.T) {
+	m := map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
+		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
+		"JWT_SECRET":   strings.Repeat("s", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"PAYMENTS_MODE":       "sandbox", "PAYME_MERCHANT_ID": "m", "PAYME_KEY": "k"}
+	// Payments on in production without an allowlist: refused.
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "PAYME_ALLOWED_IPS") {
+		t.Fatalf("missing allowlist accepted: %v", err)
+	}
+	m["PAYME_ALLOWED_IPS"] = "185.234.113.0/28, 203.0.113.7 ,2001:db8::/32,::ffff:198.51.100.1"
+	cfg, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, p := range cfg.Payments.PaymeAllowedIPs {
+		got = append(got, p.String())
+	}
+	want := "185.234.113.0/28 203.0.113.7/32 2001:db8::/32 198.51.100.1/32"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("parsed %v, want %s", got, want)
+	}
+	m["PAYME_ALLOWED_IPS"] = "185.234.113.0/28,payme.uz"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), `"payme.uz"`) {
+		t.Fatalf("invalid entry accepted: %v", err)
+	}
+	// Payments off: no allowlist needed.
+	delete(m, "PAYME_ALLOWED_IPS")
+	m["PAYMENTS_MODE"] = "disabled"
+	if _, err := Load(env(m)); err != nil {
+		t.Fatalf("disabled payments: %v", err)
+	}
+}

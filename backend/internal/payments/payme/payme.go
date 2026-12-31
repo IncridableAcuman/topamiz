@@ -13,8 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -46,7 +48,10 @@ type Config struct {
 	Key          string
 	CheckoutURL  string // https://checkout.test.paycom.uz (sandbox) or https://checkout.paycom.uz
 	AccountField string // the account field configured in the merchant cabinet, e.g. "order_id"
-	Timeout      time.Duration
+	// AllowedIPs, if set, are the only callers accepted (client IP as
+	// resolved by the trusted-proxy middleware). Empty: any caller (dev, tests).
+	AllowedIPs []netip.Prefix
+	Timeout    time.Duration
 }
 
 type Adapter struct {
@@ -164,12 +169,19 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(nil, fail(-32300, "", "Faqat POST", "Только POST", "POST only"))
 		return
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-		write(nil, errParse())
+	// Who is calling and with which key is settled before the body is read:
+	// a stranger costs no JSON parsing and learns nothing about orders.
+	if !a.allowedIP(r) {
+		a.log.WarnContext(r.Context(), "payme: callback from an address not in PAYME_ALLOWED_IPS", "remote_ip", httpx.ClientFrom(r.Context()).IP)
+		write(nil, errAuth())
 		return
 	}
 	if !a.authorized(r) {
 		write(nil, errAuth())
+		return
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		write(nil, errParse())
 		return
 	}
 	res, e := a.dispatch(r.Context(), req)
@@ -177,6 +189,23 @@ func (a *Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.log.ErrorContext(r.Context(), "payme: callback failed", "method", req.Method)
 	}
 	write(res, e)
+}
+
+func (a *Adapter) allowedIP(r *http.Request) bool {
+	if len(a.cfg.AllowedIPs) == 0 {
+		return true
+	}
+	ip, err := netip.ParseAddr(httpx.ClientFrom(r.Context()).IP)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	for _, p := range a.cfg.AllowedIPs {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *Adapter) authorized(r *http.Request) bool {

@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -92,6 +93,10 @@ type PaymentsConfig struct {
 	PaymeKey         string
 	PaymeCheckoutURL string
 	PaymeAccount     string
+	// PaymeAllowedIPs (PAYME_ALLOWED_IPS): addresses or CIDRs Payme calls
+	// from; callbacks from anywhere else are refused before the body is
+	// read. Required in production whenever payments are on.
+	PaymeAllowedIPs []netip.Prefix
 }
 
 const (
@@ -226,6 +231,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			PaymeKey:         l.str("PAYME_KEY", ""),
 			PaymeCheckoutURL: strings.TrimRight(l.str("PAYME_CHECKOUT_URL", "https://checkout.test.paycom.uz"), "/"),
 			PaymeAccount:     l.str("PAYME_ACCOUNT_FIELD", "order_id"),
+			PaymeAllowedIPs:  l.prefixes("PAYME_ALLOWED_IPS"),
 		},
 		RateLimitMultiplier: l.int("RATE_LIMIT_MULTIPLIER", 1),
 		Claims: ClaimsConfig{
@@ -320,6 +326,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 		if strings.Contains(cfg.Payments.PaymeCheckoutURL, "//checkout.paycom.uz") {
 			l.errs = append(l.errs, errors.New("PAYME_CHECKOUT_URL: the live checkout is not allowed in sandbox mode"))
+		}
+		if cfg.Env == EnvProduction && len(cfg.Payments.PaymeAllowedIPs) == 0 {
+			l.errs = append(l.errs, errors.New("PAYME_ALLOWED_IPS: required in production when payments are on (Payme's callback addresses)"))
 		}
 	case "live":
 		l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: not enabled — needs the Payme contract and an approved payout model (DECISIONS D4, D6)"))
@@ -435,6 +444,25 @@ func (l *loader) dur(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+// prefixes parses a comma-separated list of IP addresses and CIDRs.
+func (l *loader) prefixes(key string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range l.list(key, nil) {
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(s)
+		if err != nil {
+			l.errs = append(l.errs, fmt.Errorf("%s: %q is not an IP address or CIDR", key, s))
+			continue
+		}
+		a = a.Unmap()
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out
 }
 
 func (l *loader) list(key string, def []string) []string {

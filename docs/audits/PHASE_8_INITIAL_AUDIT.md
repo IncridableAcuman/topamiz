@@ -37,7 +37,7 @@ Daraja: **CRITICAL**: production'ga chiqishni bloklaydi; **HIGH**: jiddiy xavf, 
 | MEDIUM-2 | MEDIUM | Har kim istalgan hisobni email bo'yicha bloklab qo'ya olardi (5 xato / 15 daqiqa) | ✅ Blok email+IP bo'yicha; email uchun umumiy chegara 10 baravar yuqori |
 | MEDIUM-3 | MEDIUM | Redis ishlamasa rate limit va login bloki o'chib qolardi | ✅ Login va qat'iy limitlar yopiq holatda ishlaydi (503 `auth_unavailable`) |
 | MEDIUM-4 | MEDIUM | Rasm yuklash xotirani tugatishi mumkin edi (40 MP, cheklanmagan parallel decode) | ✅ 24 MP, 2 ta parallel decode |
-| MEDIUM-5 | MEDIUM | Payme callback faqat Basic auth bilan himoyalangan: IP allowlist va muvaffaqiyatsiz urinishlar limiti yo'q | ⏳ Ochiq. Real pul yoqilishidan oldin bajariladi (PAYMENT_PRODUCTION_READINESS.md, bloklovchi ro'yxat) |
+| MEDIUM-5 | MEDIUM | Payme callback faqat Basic auth bilan himoyalangan: IP allowlist va muvaffaqiyatsiz urinishlar limiti yo'q | ✅ `PAYME_ALLOWED_IPS`: ro'yxatda bo'lmagan manzil body o'qilmasdan rad etiladi (-32504); Basic auth ham body'dan oldin tekshiriladi; production'da to'lov yoqilsa majburiy. IP proksi ortida ishonchli hop'dan olinadi (soxta `X-Forwarded-For`/`X-Real-IP` test qilingan). Muvaffaqiyatsiz urinishlar limiti qo'shilmadi — allowlist begona manzillarni arzon rad etadi |
 | MEDIUM-6 | MEDIUM | Moderatorlar har qanday nizoli arizaning maxfiy javoblari va dalilini ko'radi (audit qilinadi) | ⏳ Siyosat savoli: faqat admin yoki tayinlangan tekshiruvchimi? **PO savoli** |
 | LOW-1 | LOW | Imzolangan rasm havolalari 6–12 soat amal qiladi va olib tashlangan e'lon rasmlarini ham ochadi | Qabul qilindi: ega va xodim e'tiroz/tekshiruv uchun ko'rishi kerak. Havola tomoshabin bilan bog'lanmagan |
 | LOW-2 | LOW | HSTS yo'q; SPA uchun CSP yo'q | ✅ Production'da HSTS; SPA hash'langan CSP, `frame-ancestors 'none'` bilan |
@@ -58,5 +58,5 @@ topshirish, to'lovlar); maxfiy ma'lumot ommaviy javoblarda yo'q; karta va telefo
 - Production infratuzilmasi hali yaratilmagan: Neon, R2/S3, SMTP, Render. Birinchi deploydan keyingi tiklash
   testi va uptime monitor.
 - Huquqiy: shaxsiy ma'lumotlar lokalizatsiyasi, maxfiylik siyosati va shartlar, saqlash muddatlari.
-- To'lov: Payme shartnomasi, payout modeli, MEDIUM-5.
+- To'lov: Payme shartnomasi, payout modeli, Payme callback IP manzillari (qiymat).
 - PO savollari: MEDIUM-1, MEDIUM-6, chat saqlash muddati.

@@ -92,7 +92,8 @@ func run() error {
 	var paymeCfg *payme.Config
 	if cfg.Payments.Mode == config.PaymentsSandbox {
 		paymeCfg = &payme.Config{MerchantID: cfg.Payments.PaymeMerchantID, Key: cfg.Payments.PaymeKey,
-			CheckoutURL: cfg.Payments.PaymeCheckoutURL, AccountField: cfg.Payments.PaymeAccount}
+			CheckoutURL: cfg.Payments.PaymeCheckoutURL, AccountField: cfg.Payments.PaymeAccount,
+			AllowedIPs: cfg.Payments.PaymeAllowedIPs}
 		log.Warn("payments: Payme SANDBOX mode — no real money is taken")
 	}
 

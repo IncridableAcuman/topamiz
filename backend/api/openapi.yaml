@@ -1336,6 +1336,8 @@ paths:
       description: |
         Called by Payme only; mounted only when `PAYMENTS_MODE=sandbox`. Authenticated with
         `Authorization: Basic base64("Paycom:<PAYME_KEY>")`, compared in constant time.
+        When `PAYME_ALLOWED_IPS` is set (required in production with payments on), callers outside it
+        get `-32504` before the body is read; the client IP comes from the trusted proxy hop.
         Methods: CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction,
         CheckTransaction, GetStatement. Always answers HTTP 200; failures are JSON-RPC errors
         (-32504 auth, -31001 amount, -31003 transaction, -31007/-31008 state, -31050 order, -31099 busy).

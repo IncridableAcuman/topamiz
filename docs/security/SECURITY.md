@@ -79,7 +79,7 @@ API: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-C
 
 ## To'lovlar
 
-Payme callback: Basic auth konstant vaqtda solishtiriladi, idempotent (Payme ID bo'yicha), har chaqiriq bitta
+Payme callback: avval manzil `PAYME_ALLOWED_IPS` bo'yicha (production'da majburiy), so'ng Basic auth konstant vaqtda solishtiriladi — ikkalasi body o'qilishidan oldin; idempotent (Payme ID bo'yicha), har chaqiriq bitta
 tranzaksiyada, konkurent takrorlar bilan test qilingan. Real pul (`PAYMENTS_MODE=live`) kodda rad etiladi.
 Shartnoma va payout modeli tasdiqlanmaguncha yoqilmaydi. Soxta escrow yo'q.
 Batafsil: [PAYMENT_PRODUCTION_READINESS.md](../operations/PAYMENT_PRODUCTION_READINESS.md).
@@ -96,7 +96,6 @@ Batafsil: [PAYMENT_PRODUCTION_READINESS.md](../operations/PAYMENT_PRODUCTION_REA
 | ID | Xavf | Reja |
 |---|---|---|
 | MEDIUM-1 | Ro'yxatdan o'tish email mavjudligini ochadi | PO qarori (DECISIONS) |
-| MEDIUM-5 | Payme callback'da IP allowlist yo'q | Real pul yoqilishidan oldin |
 | MEDIUM-6 | Moderatorlar nizoli arizaning maxfiy javoblarini ko'radi | PO qarori |
 | LOW-5 | `JWT_SECRET` media va ticket imzosi uchun ham ildiz | Ixtiyoriy `MEDIA_SIGNING_KEY` |
 | — | Shaxsiy ma'lumotlar lokalizatsiyasi (Neon/Render AQShda) | Yurist + PO |

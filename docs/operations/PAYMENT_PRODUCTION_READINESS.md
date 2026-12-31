@@ -42,7 +42,7 @@ Production'da `DATABASE_MAX_CONNS=10` bo'lgani uchun 10 ta parallel retry yetarl
 | 2 | Payout modeli: Payme split/payout imkoniyati yoki litsenziyalangan to'lov agenti; platforma pulni ushlab turishi qonuniyligi bo'yicha yurist xulosasi (D6) | PO + yurist | Yo'q |
 | 3 | Fiskalizatsiya: IKPU kodi, QQS, chek kim nomidan (Payme `receipt` maydonlari) | PO + buxgalter | Yo'q |
 | 4 | Minimal komissiya / provayder xarajati qarori | PO | Kutilmoqda |
-| 5 | Payme IP manzillari ro'yxati (allowlist) — Render'da kiruvchi IP filtri yo'q, kod darajasida qo'shish kerak (audit MEDIUM-5) | Dev | Ochiq |
+| 5 | Payme IP allowlist (audit MEDIUM-5) — kodda tayyor: `PAYME_ALLOWED_IPS`; production'da to'lov yoqilsa majburiy. Qolgani: Payme callback IP manzillarini shartnoma paytida **Payme'dan rasman olish** va Render'ga kiritish | Dev ✅ / PO | Kod bajarildi, qiymat kutilmoqda |
 | 6 | Payme production test-keyslari (Payme'ning merchant sandbox sertifikatsiya testlari) to'liq o'tishi | Dev + Payme | Sandbox testlari kodda o'tadi, Payme sertifikatsiyasi qilinmagan |
 | 7 | Sandbox → live almashtirish tartibi: alohida deploy, `PAYMENTS_MODE=live` ni kodda faqat 1–6 bajarilgach ochish (PR + review) | Dev | — |
 | 8 | Monitoring: to'lov xatolari va `pending_payout` yoshi bo'yicha ogohlantirish (MONITORING) | Dev | Hujjatlashtirilgan |
