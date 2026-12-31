@@ -19,10 +19,10 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/audit"
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/config"
-	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
-	"github.com/topamiz/topamiz/backend/internal/rekey"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
+	"github.com/topamiz/topamiz/backend/internal/platform/secretbox"
 	"github.com/topamiz/topamiz/backend/internal/platform/validate"
+	"github.com/topamiz/topamiz/backend/internal/rekey"
 )
 
 func main() {
