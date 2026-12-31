@@ -1,10 +1,13 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.2.1
+  version: 0.3.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
+
+    **Language.** Send `Accept-Language` (`uz`, `ru` or `en`; default `uz`).
+    Error messages come back in that language; responses vary on it.
 servers:
   - url: http://localhost:8080
     description: Local development
@@ -15,6 +18,10 @@ tags:
     description: Registration, login, sessions, email verification, password recovery
   - name: users
     description: Own profile and public profiles
+  - name: catalog
+    description: Categories and regions (reference data, names in uz/ru/en)
+  - name: listings
+    description: Lost and found listings and their photos
   - name: admin
     description: User administration (moderator/admin)
 security: []
@@ -327,6 +334,236 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         "200": { description: Removed, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+  /api/v1/me/locale:
+    put:
+      tags: [users]
+      summary: Set my language
+      description: Language for emails sent to me. The web app keeps it in step with the UI language.
+      operationId: putMyLocale
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [locale]
+              properties:
+                locale: { $ref: "#/components/schemas/Locale" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/categories:
+    get:
+      tags: [catalog]
+      summary: Item categories
+      description: Sensitive categories (documents, bank cards) hide photos of found items from everyone but the finder.
+      operationId: listCategories
+      responses:
+        "200":
+          description: Categories in display order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Category" } }
+  /api/v1/regions:
+    get:
+      tags: [catalog]
+      summary: Regions of Uzbekistan
+      operationId: listRegions
+      responses:
+        "200":
+          description: Regions in display order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Region" } }
+  /api/v1/listings:
+    get:
+      tags: [listings]
+      summary: Search active listings
+      description: Only active, unexpired, undeleted listings, newest first. `q` matches title, description and brand (case-insensitive).
+      operationId: searchListings
+      parameters:
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/ListingKind" } }
+        - { name: category, in: query, description: Category slug, schema: { type: string, example: phones } }
+        - { name: region, in: query, description: Region slug, schema: { type: string, example: tashkent-city } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 48, default: 24 } }
+      responses:
+        "200": { description: A page of listings, content: { application/json: { schema: { $ref: "#/components/schemas/ListingPage" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [listings]
+      summary: Post a listing
+      description: Needs a verified email (`403 email_not_verified`). At most 20 per day. Active for 60 days.
+      operationId: createListing
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ListingInput"
+                - type: object
+                  required: [kind]
+                  properties:
+                    kind: { $ref: "#/components/schemas/ListingKind" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Listing" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/listings/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [listings]
+      summary: A listing
+      description: |
+        Public. A bearer token is optional: with it, the owner also gets
+        `private_details`, `close_reason` and `closed_at`, and sees closed or
+        expired listings. Others get 404 for deleted listings.
+      operationId: getListing
+      security: [{}, { bearerAuth: [] }]
+      responses:
+        "200": { description: Listing, content: { application/json: { schema: { $ref: "#/components/schemas/Listing" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [listings]
+      summary: Edit my listing
+      description: All fields are replaced; `kind` cannot change.
+      operationId: updateListing
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ListingInput" } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Listing" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [listings]
+      summary: Delete my listing
+      description: Hidden for good; photos stop being served. Kept internally for moderation and disputes.
+      operationId: deleteListing
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/listings/{id}/close:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [listings]
+      summary: Close my listing
+      operationId: closeListing
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { $ref: "#/components/schemas/CloseReason" }
+      responses:
+        "200": { description: Closed, content: { application/json: { schema: { $ref: "#/components/schemas/Listing" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/listings/{id}/reopen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [listings]
+      summary: Reopen or renew my listing
+      description: Reopens a closed listing or renews an expired one for another 60 days.
+      operationId: reopenListing
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Active again, content: { application/json: { schema: { $ref: "#/components/schemas/Listing" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/me/listings:
+    get:
+      tags: [listings]
+      summary: My listings
+      description: Every status except deleted, newest first, with owner-only fields.
+      operationId: myListings
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200": { description: A page of listings, content: { application/json: { schema: { $ref: "#/components/schemas/ListingPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/listings/{id}/images:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [listings]
+      summary: Add a photo to my listing
+      description: |
+        JPEG/PNG/WebP, ≤10 MB, ≥200×200, at most 6 per listing. Stored as a
+        1600px and a 480px JPEG with all metadata (EXIF/GPS) removed and
+        orientation applied. 60 uploads per hour per IP.
+      operationId: addListingImage
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Added, content: { application/json: { schema: { $ref: "#/components/schemas/ListingImage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/listings/{id}/images/{imageID}:
+    delete:
+      tags: [listings]
+      summary: Remove a photo from my listing
+      operationId: deleteListingImage
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: imageID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/listing-images/{imageID}/{size}:
+    get:
+      tags: [listings]
+      summary: Listing photo
+      description: |
+        Use the `url`/`thumb_url` from a Listing: they carry an HMAC
+        signature valid for about 6 hours. Unsigned, expired or tampered
+        links, and photos of deleted listings, return 404.
+      operationId: getListingImage
+      parameters:
+        - { name: imageID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: size, in: path, required: true, schema: { type: string, enum: [full, thumb] } }
+        - { name: exp, in: query, required: true, schema: { type: integer } }
+        - { name: sig, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: JPEG image, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "304": { description: Not modified (ETag) }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/users/{id}:
     get:
       tags: [users]
@@ -427,6 +664,108 @@ components:
   schemas:
     Role: { type: string, enum: [user, moderator, admin] }
     UserStatus: { type: string, enum: [active, suspended, blocked] }
+    Locale: { type: string, enum: [uz, ru, en] }
+    Names:
+      type: object
+      required: [uz, ru, en]
+      properties:
+        uz: { type: string }
+        ru: { type: string }
+        en: { type: string }
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string, example: phones }
+        icon: { type: string, description: Lucide icon name, example: smartphone }
+        names: { $ref: "#/components/schemas/Names" }
+        sensitive: { type: boolean }
+    Region:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string, example: tashkent-city }
+        names: { $ref: "#/components/schemas/Names" }
+    ListingKind: { type: string, enum: [lost, found] }
+    ListingStatus: { type: string, enum: [active, closed, removed] }
+    CloseReason: { type: string, enum: [returned, self_resolved, not_relevant] }
+    ListingInput:
+      type: object
+      additionalProperties: false
+      required: [title, category, region, occurred_on]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, maxLength: 4000 }
+        category: { type: string, description: Category slug }
+        region: { type: string, description: Region slug }
+        place: { type: string, maxLength: 200 }
+        occurred_on: { type: string, format: date, description: "Not in the future, at most 3 years ago" }
+        color: { type: [string, "null"], maxLength: 40 }
+        brand: { type: [string, "null"], maxLength: 60 }
+        private_details:
+          type: string
+          maxLength: 2000
+          description: Secret marks for ownership checks (IMEI, contents). Returned to the owner only.
+    ListingImage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, description: "Signed, relative to the API origin; expires" }
+        thumb_url: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+    Listing:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/ListingKind" }
+        status: { $ref: "#/components/schemas/ListingStatus" }
+        expired: { type: boolean, description: Active but past expires_at; hidden from search }
+        title: { type: string }
+        description: { type: string }
+        category:
+          type: object
+          properties:
+            id: { type: integer }
+            slug: { type: string }
+            icon: { type: string }
+            name: { type: string, description: In the request language }
+            names: { $ref: "#/components/schemas/Names" }
+            sensitive: { type: boolean }
+        region:
+          type: object
+          properties:
+            id: { type: integer }
+            slug: { type: string }
+            name: { type: string }
+            names: { $ref: "#/components/schemas/Names" }
+        place: { type: string }
+        occurred_on: { type: string, format: date }
+        color: { type: [string, "null"] }
+        brand: { type: [string, "null"] }
+        images: { type: array, items: { $ref: "#/components/schemas/ListingImage" } }
+        images_hidden: { type: boolean, description: Photos exist but are withheld (found item in a sensitive category) }
+        owner:
+          oneOf:
+            - $ref: "#/components/schemas/PublicProfile"
+            - type: "null"
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        is_owner: { type: boolean }
+        private_details: { type: string, description: Owner only }
+        close_reason:
+          description: Owner only
+          oneOf:
+            - $ref: "#/components/schemas/CloseReason"
+            - type: "null"
+        closed_at: { type: [string, "null"], format: date-time, description: Owner only }
+    ListingPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Listing" } }
+        page: { type: integer }
+        has_more: { type: boolean }
     TokenInput:
       type: object
       additionalProperties: false
@@ -445,6 +784,7 @@ components:
         role: { $ref: "#/components/schemas/Role" }
         status: { $ref: "#/components/schemas/UserStatus" }
         avatar_url: { type: [string, "null"], description: Relative to the API origin }
+        locale: { $ref: "#/components/schemas/Locale" }
         created_at: { type: string, format: date-time }
     PublicProfile:
       type: object
@@ -536,6 +876,9 @@ components:
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Forbidden:
       description: Not allowed
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Not possible in the current state (e.g. `listing_not_editable`, `too_many_images`)
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     RateLimited:
       description: Too many requests (see Retry-After)

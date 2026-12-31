@@ -30,6 +30,9 @@ Docker ichida API ham: `docker compose --profile full up --build`.
 | `make sqlc` | `queries/*.sql` dan Go kodini qayta generatsiya qilish |
 | `cd frontend && npm run test:e2e` | Playwright E2E (frontend) |
 | `cd frontend && npm run test:e2e:full` | To'liq stack E2E (`make up` kerak) |
+
+To'liq stack E2E boshqa portlarda ham ishlaydi (masalan `make api` 8080'da ochiq bo'lsa):
+`E2E_API_PORT=8081 E2E_WEB_PORT=4174 npm run test:e2e:full`.
 | `make admin EMAIL=… [ROLE=moderator]` | Foydalanuvchiga rol berish |
 
 Yangi migration: `backend/migrations/0000N_nom.sql` (Goose formati) — API ishga tushganda qo'llanadi.

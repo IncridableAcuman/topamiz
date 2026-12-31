@@ -24,3 +24,7 @@
 | T2 | 2026-12-31 | Access token faqat brauzer xotirasida, refresh — HttpOnly cookie | XSS orqali tokenni o'g'irlab, uzoq saqlash imkoni bo'lmaydi. |
 | T3 | 2026-12-31 | Ommaviy profilda "Ali V." ko'rinishi | To'liq familiya va kontaktlar ommaga chiqmaydi. |
 | T4 | 2026-12-31 | Ro'yxatdan o'tish darhol tizimga kiritadi (email keyin tasdiqlanadi) | Foydalanuvchi so'rovi: ro'yxatdan o'tgach login sahifasiga qaytmaslik. Narxi: band email uchun javob farq qiladi (201 / 202), ya'ni email mavjudligi bilinadi. Yumshatish: IP bo'yicha limit (15 daqiqada 10), band email egasiga xabar boradi, sessiya hech qachon berilmaydi. Tasdiqlanmagan hisob e'lon bera olmaydi. |
+| T5 | 2026-12-31 | Hujjat va bank kartasi toifasidagi *topilgan* buyum rasmlari faqat topgan insonga ko'rinadi | Pasport/karta rasmi firibgarga egasi bo'lib ko'rinish uchun kerakli ma'lumotni beradi. Egalik Phase 4 da tasdiqlangach ko'rsatish mumkin. |
+| T6 | 2026-12-31 | `lostitems`/`founditems` o'rniga bitta `listings` moduli (`kind` maydoni) | Maydonlar, holatlar va qidiruv bir xil; matching (Phase 3) ikkala turni bitta jadvaldan solishtiradi. |
+| T7 | 2026-12-31 | Tillar: o'zbek (lotin, asosiy), rus, ingliz | O'zbekistonda eng keng ishlatiladigan tillar; kirill o'zbekcha keyinroq qo'shilishi mumkin. |
+| T8 | 2026-12-31 | E'lon muddati 60 kun, egasi bir bosishda uzaytiradi | Eskirgan e'lonlar qidiruvni ifloslantirmaydi. |

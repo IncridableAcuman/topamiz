@@ -34,12 +34,15 @@ internal/
     ratelimit/        Redis fixed-window counters, per-IP middleware
     mailer/           SMTP (Mailpit in dev)
     storage/          S3 client (SeaweedFS in dev), private bucket
-    imaging/          image validation + re-encode (strips EXIF/GPS)
+    imaging/          image validation, EXIF orientation, re-encode to variants (strips EXIF/GPS)
+    i18n/             Accept-Language → uz/ru/en; xato xabarlari tarjimasi (katalog testi har
+                      bir xabar tarjima qilinganini AST orqali tekshiradi)
     audit/            append-only audit_logs writer
-    validate/         field validation with Uzbek messages
+    validate/         field validation (xabarlar i18n orqali tarjima qilinadi)
   identity/           register, login, refresh rotation, sessions, verify, reset
-  users/              /me profile + avatar, public profile, admin user control
-  categories/ lostitems/ founditems/ media/ locations/
+  users/              /me profile + avatar + locale, public profile, admin user control
+  catalog/            kategoriyalar va viloyatlar (uz/ru/en nomlar, xotirada kesh)
+  listings/           yo'qolgan/topilgan e'lonlar, rasmlar, imzolangan rasm havolalari
   search/ matching/ claims/ rewards/ payments/ transactions/ messaging/
   notifications/ reviews/ moderation/ analytics/      ← keyingi bosqichlarda
 ```
@@ -75,6 +78,25 @@ login ──► access token (JWT HS256, 15 daq, faqat xotirada)
 - **Parol tiklash / o'zgartirish** boshqa sessiyalarni yopadi va xabar emaili yuboradi.
 - Birinchi admin faqat CLI orqali: `make admin EMAIL=...` (HTTP orqali imkonsiz).
 
+## E'lonlar (Phase 2)
+
+- Bitta `listings` moduli `kind = lost | found` bilan (ikki alohida modul o'rniga, T6).
+- Holatlar: `active` → `closed` (sabab bilan) → qayta `active`; `expired` hisoblanadi
+  (`expires_at`, 60 kun), alohida holat emas; o'chirish — soft delete.
+- E'lon berish uchun email tasdiqlangan bo'lishi kerak; kuniga 20 ta.
+- `private_details` (IMEI, yashirin belgilar) faqat egasiga qaytadi — ommaviy DTO'da maydon yo'q.
+- Rasmlar private S3'da; API qisqa muddatli HMAC-imzoli havola beradi
+  (`/api/v1/listing-images/{id}/{full|thumb}?exp=&sig=`). O'chirilgan e'lon rasmlari darhol 404.
+- Sezgir toifalar (hujjatlar, bank kartalari): topilgan buyum rasmlari faqat topgan
+  insonga ko'rinadi (`images_hidden: true`), T5.
+- Har bir holat o'zgarishi `audit_logs` ga yoziladi.
+
+## Tillar
+
+- UI: uz (lotin, asosiy), ru, en — `src/i18n/locales/*.ts`, kalitlar TypeScript orqali tekshiriladi.
+- API `Accept-Language` bo'yicha xato xabarlarini tarjima qiladi; katalog nomlari uchala tilda keladi.
+- Foydalanuvchi tanlagan til `users.locale` ga saqlanadi (`PUT /me/locale`), emaillar shu tilda.
+
 ## Frontend (`frontend/`)
 
 ```
@@ -82,13 +104,16 @@ src/
   app/                providers (TanStack Query, Toaster), routes
   components/ui/      shadcn/ui (Base UI asosida)
   components/layout/  header, footer, root layout
-  components/listings kartalar va badge'lar
+  components/listings kartalar, badge'lar, galereya, forma maydonlari, rasm tanlagich
   features/<modul>/   har modulning API hook'lari (useQuery/useMutation)
   pages/              sahifalar
   lib/api.ts          fetch client: base URL, credentials, timeout, ApiError,
                       401 → bitta umumiy refresh → qayta so'rov
   features/auth/      store (zustand), session (refresh/bootstrap), hooks, guards, schemas
-  data/               vaqtinchalik statik ma'lumotlar (kategoriyalar, hududlar)
+  features/catalog/   kategoriya/viloyat hook'lari, ikonkalar
+  features/listings/  API, hook'lar, Zod sxemasi, holat yordamchilari
+  features/theme/     light / dark / system (next-themes)
+  i18n/               i18next, uz/ru/en lug'atlari
 ```
 
 ### Dizayn tizimi
