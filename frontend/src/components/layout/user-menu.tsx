@@ -1,4 +1,4 @@
-import { LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { LayoutList, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -25,6 +25,9 @@ export function UserMenu({ user }: { user: Me }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => navigate('/account')}>
           <UserRound aria-hidden /> {t('nav.profile')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate('/account/listings')}>
+          <LayoutList aria-hidden /> {t('listings.mine.tab')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate('/account/security')}>
           <ShieldCheck aria-hidden /> {t('nav.security')}

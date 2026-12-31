@@ -1,9 +1,12 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Inbox, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ListingCard } from '@/components/listings/listing-card'
-import { type ListingKind, SAMPLE_LISTINGS } from '@/data/sample-listings'
+import { EmptyState } from '@/components/empty-state'
+import { ListingCard, ListingCardSkeleton } from '@/components/listings/listing-card'
+import { buttonVariants } from '@/components/ui/button'
+import { useListingSearch } from '@/features/listings/hooks'
+import type { ListingKind } from '@/features/listings/types'
 import { cn } from '@/lib/utils'
 
 type Filter = 'all' | ListingKind
@@ -16,7 +19,8 @@ const FILTERS = [
 export function LatestListingsSection() {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<Filter>('all')
-  const items = SAMPLE_LISTINGS.filter((l) => filter === 'all' || l.kind === filter)
+  const { data, isPending, isError } = useListingSearch(filter === 'all' ? {} : { kind: filter }, 6)
+  const items = data?.pages[0]?.items ?? []
 
   return (
     <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
@@ -24,7 +28,7 @@ export function LatestListingsSection() {
         <div>
           <p className="text-sm font-semibold text-primary">{t('home.latest.eyebrow')}</p>
           <h2 className="mt-2 text-3xl font-bold">{t('home.latest.title')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">{t('home.latest.note')}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t('listings.home.note')}</p>
         </div>
         <div role="tablist" aria-label={t('home.latest.filterLabel')} className="inline-flex self-start rounded-lg bg-muted p-1 sm:self-auto">
           {FILTERS.map((f) => (
@@ -43,10 +47,26 @@ export function LatestListingsSection() {
           ))}
         </div>
       </div>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((l) => (
-          <ListingCard key={l.id} listing={l} sample />
-        ))}
+      <div className="mt-8">
+        {isPending ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }, (_, i) => (
+              <ListingCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : items.length === 0 || isError ? (
+          <EmptyState icon={Inbox} title={t('listings.home.emptyTitle')} hint={t('listings.home.emptyHint')}>
+            <Link to="/post" className={buttonVariants({ size: 'lg' })}>
+              <Plus aria-hidden /> {t('nav.post')}
+            </Link>
+          </EmptyState>
+        ) : (
+          <div key={filter} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((l, i) => (
+              <ListingCard key={l.id} listing={l} className="animate-in fill-mode-both fade-in slide-in-from-bottom-3 duration-500" style={{ animationDelay: `${i * 60}ms` }} />
+            ))}
+          </div>
+        )}
       </div>
       <div className="mt-8 flex justify-center gap-6 text-sm font-medium">
         <Link to="/lost" className="inline-flex items-center gap-1 text-lost hover:underline">

@@ -3,8 +3,9 @@ import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { buttonVariants } from '@/components/ui/button'
-import { REGIONS } from '@/data/regions'
-import type { ListingKind } from '@/data/sample-listings'
+import { nameIn, useRegions } from '@/features/catalog/catalog'
+import { useLanguage } from '@/i18n'
+import type { ListingKind } from '@/features/listings/types'
 import { cn } from '@/lib/utils'
 
 export function HeroSection() {
@@ -45,6 +46,8 @@ function HeroSearch() {
   const [kind, setKind] = useState<ListingKind>('lost')
   const [q, setQ] = useState('')
   const [region, setRegion] = useState('')
+  const { data: regions = [] } = useRegions()
+  const { language } = useLanguage()
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -93,9 +96,9 @@ function HeroSearch() {
             className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
           >
             <option value="">{t('home.hero.allRegions')}</option>
-            {REGIONS.map((r) => (
+            {regions.map((r) => (
               <option key={r.slug} value={r.slug}>
-                {t(`regions.${r.slug}`)}
+                {nameIn(r.names, language)}
               </option>
             ))}
           </select>

@@ -10,3 +10,8 @@ export const VerifyEmailPage = lazy(() => import('@/pages/auth/verify-email-page
 export const AccountLayout = lazy(() => import('@/pages/account/account-layout').then((m) => ({ default: m.AccountLayout })))
 export const ProfilePage = lazy(() => import('@/pages/account/profile-page').then((m) => ({ default: m.ProfilePage })))
 export const SecurityPage = lazy(() => import('@/pages/account/security-page').then((m) => ({ default: m.SecurityPage })))
+export const BrowsePage = lazy(() => import('@/pages/listings/browse-page').then((m) => ({ default: m.BrowsePage })))
+export const ListingDetailPage = lazy(() => import('@/pages/listings/listing-detail-page').then((m) => ({ default: m.ListingDetailPage })))
+export const PostListingPage = lazy(() => import('@/pages/listings/post-listing-page').then((m) => ({ default: m.PostListingPage })))
+export const EditListingPage = lazy(() => import('@/pages/listings/edit-listing-page').then((m) => ({ default: m.EditListingPage })))
+export const MyListingsPage = lazy(() => import('@/pages/account/my-listings-page').then((m) => ({ default: m.MyListingsPage })))

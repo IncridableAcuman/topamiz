@@ -35,3 +35,21 @@ export function formatDateTime(date: Date, lng: Language = currentLanguage(), no
     minute: '2-digit',
   }).format(date)
 }
+
+/** Parses "YYYY-MM-DD" as a local calendar date (no UTC shift). */
+export function parseDateOnly(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, (m ?? 1) - 1, d ?? 1)
+}
+
+/** Local "YYYY-MM-DD" (for <input type="date">). */
+export function toDateOnly(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Calendar date in the UI language: "14-dekabr", "14 декабря", "14 December" (+ year if not this year). */
+export function formatDate(date: Date, lng: Language = currentLanguage(), now = new Date()): string {
+  const sameYear = date.getFullYear() === now.getFullYear()
+  if (lng === 'uz') return `${date.getDate()}-${UZ_MONTHS[date.getMonth()]}${sameYear ? '' : ` ${date.getFullYear()}-yil`}`
+  return new Intl.DateTimeFormat(lng === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) }).format(date)
+}

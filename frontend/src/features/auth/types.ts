@@ -12,7 +12,18 @@ export type Me = {
   role: Role
   status: UserStatus
   avatar_url: string | null
+  locale?: 'uz' | 'ru' | 'en'
   created_at: string
+}
+
+/** What other users may see about someone: no contact data. */
+export type PublicProfile = {
+  id: string
+  display_name: string
+  avatar_url: string | null
+  email_verified: boolean
+  phone_verified: boolean
+  member_since: string
 }
 
 export type AuthResponse = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDateTime, formatUZS } from './format'
+import { formatDate, formatDateTime, formatUZS, parseDateOnly, toDateOnly } from './format'
 
 describe('formatUZS', () => {
   it('formats tiyin as grouped so‘m without floats', () => {
@@ -26,5 +26,18 @@ describe('formatDateTime', () => {
   it('uses Intl for Russian and English', () => {
     expect(formatDateTime(new Date(2026, 11, 31, 9, 5), 'ru', now)).toMatch(/31 декабря.*09:05/)
     expect(formatDateTime(new Date(2026, 11, 31, 9, 5), 'en', now)).toMatch(/31 December.*09:05/)
+  })
+})
+
+describe('formatDate', () => {
+  const now = new Date(2026, 11, 31)
+  it('formats calendar dates per language', () => {
+    expect(formatDate(new Date(2026, 11, 14), 'uz', now)).toBe('14-dekabr')
+    expect(formatDate(new Date(2025, 0, 2), 'uz', now)).toBe('2-yanvar 2025-yil')
+    expect(formatDate(new Date(2026, 11, 14), 'en', now)).toBe('14 December')
+    expect(formatDate(new Date(2026, 11, 14), 'ru', now)).toBe('14 декабря')
+  })
+  it('round-trips date-only strings without a timezone shift', () => {
+    expect(toDateOnly(parseDateOnly('2026-03-09'))).toBe('2026-03-09')
   })
 })

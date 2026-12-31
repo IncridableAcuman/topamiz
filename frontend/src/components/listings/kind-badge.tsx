@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import type { ListingKind } from '@/data/sample-listings'
+import type { ListingKind } from '@/features/listings/types'
 import { cn } from '@/lib/utils'
 
 export function KindBadge({ kind, className }: { kind: ListingKind; className?: string }) {
