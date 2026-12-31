@@ -1,0 +1,261 @@
+package listings
+
+import (
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/topamiz/topamiz/backend/internal/platform/auth"
+	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
+)
+
+type Handler struct {
+	svc    *Service
+	authn  *auth.Authenticator
+	limits ratelimit.Store
+}
+
+func NewHandler(svc *Service, authn *auth.Authenticator, limits ratelimit.Store) *Handler {
+	return &Handler{svc: svc, authn: authn, limits: limits}
+}
+
+// Routes mounts listing endpoints under /api/v1.
+func (h *Handler) Routes(r chi.Router) {
+	r.Get("/listings", h.search)
+	r.With(h.authn.Optional).Get("/listings/{id}", h.get)
+	r.Get("/listing-images/{imageID}/{size}", h.image)
+
+	r.Group(func(r chi.Router) {
+		r.Use(h.authn.Required)
+		r.Get("/me/listings", h.mine)
+		r.Post("/listings", h.create)
+		r.Patch("/listings/{id}", h.update)
+		r.Post("/listings/{id}/close", h.close)
+		r.Post("/listings/{id}/reopen", h.reopen)
+		r.Delete("/listings/{id}", h.delete)
+		r.With(ratelimit.PerIP(h.limits, "listing-images", 60, time.Hour)).Post("/listings/{id}/images", h.addImage)
+		r.Delete("/listings/{id}/images/{imageID}", h.deleteImage)
+	})
+}
+
+type body struct {
+	Kind           string  `json:"kind"`
+	Title          string  `json:"title"`
+	Description    string  `json:"description"`
+	Category       string  `json:"category"`
+	Region         string  `json:"region"`
+	Place          string  `json:"place"`
+	OccurredOn     string  `json:"occurred_on"`
+	Color          *string `json:"color"`
+	Brand          *string `json:"brand"`
+	PrivateDetails string  `json:"private_details"`
+}
+
+func (b body) input() Input {
+	return Input{Kind: b.Kind, Title: b.Title, Description: b.Description, Category: b.Category, Region: b.Region,
+		Place: b.Place, OccurredOn: b.OccurredOn, Color: b.Color, Brand: b.Brand, PrivateDetails: b.PrivateDetails}
+}
+
+func idParam(r *http.Request, name string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, name))
+	return id, err == nil
+}
+
+func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	res, err := h.svc.Search(r.Context(), Filter{Kind: q.Get("kind"), Category: q.Get("category"), Region: q.Get("region"), Query: q.Get("q"), Page: page, Limit: limit})
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	var viewer *auth.Principal
+	if p, ok := auth.PrincipalFrom(r.Context()); ok {
+		viewer = &p
+	}
+	l, err := h.svc.Get(r.Context(), viewer, id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) mine(w http.ResponseWriter, r *http.Request) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	res, err := h.svc.Mine(r.Context(), auth.MustPrincipal(r.Context()), page)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	var b body
+	if err := httpx.DecodeJSON(r, &b); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	l, err := h.svc.Create(r.Context(), auth.MustPrincipal(r.Context()), b.input())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, l)
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	var b body
+	if err := httpx.DecodeJSON(r, &b); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	l, err := h.svc.Update(r.Context(), auth.MustPrincipal(r.Context()), id, b.input())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) close(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	var b struct {
+		Reason string `json:"reason"`
+	}
+	if err := httpx.DecodeJSON(r, &b); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	l, err := h.svc.Close(r.Context(), auth.MustPrincipal(r.Context()), id, b.Reason)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) reopen(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	l, err := h.svc.Reopen(r.Context(), auth.MustPrincipal(r.Context()), id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, l)
+}
+
+func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	if err := h.svc.Delete(r.Context(), auth.MustPrincipal(r.Context()), id); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) addImage(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, imageOpts.MaxBytes+1<<20)
+	file, err := formFile(r)
+	if err != nil {
+		httpx.WriteError(w, r, ErrBadImage)
+		return
+	}
+	defer file.Close()
+	img, err := h.svc.AddImage(r.Context(), auth.MustPrincipal(r.Context()), id, file)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, img)
+}
+
+func formFile(r *http.Request) (multipart.File, error) {
+	if err := r.ParseMultipartForm(2 << 20); err != nil {
+		return nil, err
+	}
+	f, _, err := r.FormFile("file")
+	return f, err
+}
+
+func (h *Handler) deleteImage(w http.ResponseWriter, r *http.Request) {
+	id, ok1 := idParam(r, "id")
+	imageID, ok2 := idParam(r, "imageID")
+	if !ok1 || !ok2 {
+		httpx.WriteError(w, r, ErrImageNotFound)
+		return
+	}
+	if err := h.svc.DeleteImage(r.Context(), auth.MustPrincipal(r.Context()), id, imageID); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) image(w http.ResponseWriter, r *http.Request) {
+	imageID, ok := idParam(r, "imageID")
+	if !ok {
+		httpx.WriteError(w, r, ErrImageNotFound)
+		return
+	}
+	q := r.URL.Query()
+	obj, err := h.svc.OpenImage(r.Context(), imageID, chi.URLParam(r, "size"), q.Get("exp"), q.Get("sig"))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	defer obj.Body.Close()
+	etag := `"` + obj.ETag + `"`
+	if obj.ETag != "" && r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	hd := w.Header()
+	hd.Set("Content-Type", "image/jpeg") // always our own re-encoded JPEG
+	hd.Set("Content-Length", strconv.FormatInt(obj.Size, 10))
+	hd.Set("Cache-Control", "private, max-age=3600")
+	if obj.ETag != "" {
+		hd.Set("ETag", etag)
+	}
+	hd.Set("Cross-Origin-Resource-Policy", "cross-origin")
+	_, _ = io.Copy(w, obj.Body)
+}

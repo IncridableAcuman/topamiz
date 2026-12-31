@@ -21,6 +21,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 	"github.com/topamiz/topamiz/backend/internal/platform/imaging"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
 	"github.com/topamiz/topamiz/backend/internal/platform/token"
@@ -163,6 +164,36 @@ func (s *Service) Public(ctx context.Context, id uuid.UUID) (sqlc.User, error) {
 		return sqlc.User{}, ErrUserNotFound
 	}
 	return u, nil
+}
+
+// PublicProfiles returns public profiles keyed by user id. Blocked or
+// missing users are absent from the map. Other modules use this instead of
+// reading the users table.
+func (s *Service) PublicProfiles(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PublicProfile, error) {
+	out := make(map[uuid.UUID]PublicProfile, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.GetUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range rows {
+		if u.Status != auth.StatusBlocked {
+			out[u.ID] = ToPublic(u)
+		}
+	}
+	return out, nil
+}
+
+// SetLocale stores the preferred language for emails and notifications.
+func (s *Service) SetLocale(ctx context.Context, p auth.Principal, locale string) (sqlc.User, error) {
+	v := validate.New()
+	v.Check(i18n.Valid(locale), "locale", "Noma'lum til")
+	if err := v.Err(); err != nil {
+		return sqlc.User{}, err
+	}
+	return s.q.SetUserLocale(ctx, sqlc.SetUserLocaleParams{ID: p.UserID, Locale: locale})
 }
 
 func (s *Service) Avatar(ctx context.Context, id uuid.UUID) (*storage.Object, error) {

@@ -11,8 +11,12 @@ import (
 )
 
 type Querier interface {
+	AddListingImage(ctx context.Context, arg AddListingImageParams) (ListingImage, error)
+	CloseListing(ctx context.Context, arg CloseListingParams) (Listing, error)
 	ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (uuid.UUID, error)
+	CountListingImages(ctx context.Context, listingID uuid.UUID) (int32, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
+	CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error)
 	CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) (OneTimeToken, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
@@ -20,26 +24,42 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Housekeeping: drop rows that can no longer be used or replay-checked.
 	DeleteExpiredAuthData(ctx context.Context) error
+	DeleteListingImage(ctx context.Context, arg DeleteListingImageParams) (ListingImage, error)
+	GetListing(ctx context.Context, id uuid.UUID) (Listing, error)
+	GetListingImage(ctx context.Context, id uuid.UUID) (ListingImage, error)
 	GetPlatformSetting(ctx context.Context, key string) (PlatformSetting, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (GetRefreshTokenRow, error)
 	// Used on every authenticated request: the session must be live and the user active.
 	GetSessionPrincipal(ctx context.Context, arg GetSessionPrincipalParams) (GetSessionPrincipalRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	InvalidateOneTimeTokens(ctx context.Context, arg InvalidateOneTimeTokensParams) error
 	ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]Session, error)
 	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
+	ListCategories(ctx context.Context) ([]Category, error)
+	ListImagesForListings(ctx context.Context, ids []uuid.UUID) ([]ListingImage, error)
+	ListOwnerListings(ctx context.Context, arg ListOwnerListingsParams) ([]Listing, error)
 	ListPlatformSettings(ctx context.Context) ([]PlatformSetting, error)
+	// Active, unexpired listings for the public feed. `pattern` is an already
+	// escaped ILIKE pattern.
+	ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error)
+	ListRegions(ctx context.Context) ([]Region, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, error)
 	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
 	RehashUserPassword(ctx context.Context, arg RehashUserPasswordParams) error
+	// Reopens a closed listing or renews an expired one.
+	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	// Revokes every live session of a user, optionally keeping one (the caller's).
 	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
+	SetUserLocale(ctx context.Context, arg SetUserLocaleParams) (User, error)
 	SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmailParams) (User, error)
+	SoftDeleteListing(ctx context.Context, id uuid.UUID) (int64, error)
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	UpdateListing(ctx context.Context, arg UpdateListingParams) (Listing, error)
 	UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) (User, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error

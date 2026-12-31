@@ -31,6 +31,11 @@ const (
 	UserAvatarUpdated       = "user.avatar_updated"
 	AdminUserRoleChanged    = "admin.user_role_changed"
 	AdminUserStatusChanged  = "admin.user_status_changed"
+	ListingCreated          = "listing.created"
+	ListingUpdated          = "listing.updated"
+	ListingClosed           = "listing.closed"
+	ListingReopened         = "listing.reopened"
+	ListingDeleted          = "listing.deleted"
 )
 
 type Entry struct {

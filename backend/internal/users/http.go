@@ -30,6 +30,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Use(h.authn.Required)
 		r.Get("/me", h.me)
 		r.Patch("/me", h.updateMe)
+		r.Put("/me/locale", h.putLocale)
 		r.With(ratelimit.PerIP(h.limits, "avatar", 20, time.Hour)).Put("/me/avatar", h.putAvatar)
 		r.Delete("/me/avatar", h.deleteAvatar)
 	})
@@ -47,6 +48,22 @@ func (h *Handler) Routes(r chi.Router) {
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	u, err := h.svc.Me(r.Context(), auth.MustPrincipal(r.Context()))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, ToMe(u))
+}
+
+func (h *Handler) putLocale(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Locale string `json:"locale"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	u, err := h.svc.SetLocale(r.Context(), auth.MustPrincipal(r.Context()), in.Locale)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

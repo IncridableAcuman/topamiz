@@ -18,6 +18,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/i18n"
 	"github.com/topamiz/topamiz/backend/internal/platform/mailer"
 	"github.com/topamiz/topamiz/backend/internal/platform/password"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
@@ -139,7 +140,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*Tokens, erro
 		t        *sessionTokens
 	)
 	err = database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: in.Email, PasswordHash: hash, FullName: trimName(in.FullName)})
+		u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: in.Email, PasswordHash: hash, FullName: trimName(in.FullName), Locale: string(i18n.From(ctx))})
 		if errors.Is(err, pgx.ErrNoRows) {
 			existing = true
 			return nil
@@ -168,11 +169,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*Tokens, erro
 
 	if existing {
 		if ok, _ := s.allowEmail(ctx, "register-existing:"+in.Email, 3, time.Hour); ok {
-			s.send(ctx, emailAccountExists(in.Email, s.cfg.AppBaseURL))
+			s.send(ctx, emailAccountExists(i18n.From(ctx), in.Email, s.cfg.AppBaseURL))
 		}
 		return nil, nil
 	}
-	s.send(ctx, emailVerify(user.Email, user.FullName, s.link("/verify-email", rawToken)))
+	s.send(ctx, emailVerify(lang(user.Locale), user.Email, user.FullName, s.link("/verify-email", rawToken)))
 	return &t.Tokens, nil
 }
 
@@ -442,7 +443,7 @@ func (s *Service) ResendVerification(ctx context.Context, userID uuid.UUID) erro
 	if err != nil {
 		return err
 	}
-	s.send(ctx, emailVerify(u.Email, u.FullName, s.link("/verify-email", raw)))
+	s.send(ctx, emailVerify(lang(u.Locale), u.Email, u.FullName, s.link("/verify-email", raw)))
 	return nil
 }
 
@@ -482,7 +483,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	s.send(ctx, emailReset(u.Email, u.FullName, s.link("/reset-password", raw)))
+	s.send(ctx, emailReset(lang(u.Locale), u.Email, u.FullName, s.link("/reset-password", raw)))
 	return nil
 }
 
@@ -525,7 +526,7 @@ func (s *Service) ResetPassword(ctx context.Context, raw, newPassword string) er
 		return err
 	}
 	_ = s.limits.Reset(ctx, "login-fail:"+u.Email)
-	s.send(ctx, emailPasswordChanged(u.Email, u.FullName, s.cfg.AppBaseURL))
+	s.send(ctx, emailPasswordChanged(lang(u.Locale), u.Email, u.FullName, s.cfg.AppBaseURL))
 	return nil
 }
 
@@ -560,7 +561,7 @@ func (s *Service) ChangePassword(ctx context.Context, p auth.Principal, current,
 	if err != nil {
 		return err
 	}
-	s.send(ctx, emailPasswordChanged(u.Email, u.FullName, s.cfg.AppBaseURL))
+	s.send(ctx, emailPasswordChanged(lang(u.Locale), u.Email, u.FullName, s.cfg.AppBaseURL))
 	return nil
 }
 

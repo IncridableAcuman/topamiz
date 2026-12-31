@@ -56,4 +56,13 @@ var catalog = map[string]entry{
 	"Noma'lum rol":   {"Неизвестная роль", "Unknown role"},
 	"Noma'lum holat": {"Неизвестный статус", "Unknown status"},
 	"Noma'lum til":   {"Неизвестный язык", "Unknown language"},
+
+	// listings
+	"E'lon topilmadi":              {"Объявление не найдено", "Listing not found"},
+	"Bu e'lon sizga tegishli emas": {"Это объявление вам не принадлежит", "This listing does not belong to you"},
+	"Bugun juda ko'p e'lon joyladingiz. Ertaga qayta urinib ko'ring.": {"Сегодня вы разместили слишком много объявлений. Попробуйте завтра.", "You have posted too many listings today. Please try again tomorrow."},
+	"Bu e'lonni o'zgartirib bo'lmaydi":                                {"Это объявление нельзя изменить", "This listing cannot be changed"},
+	"E'lon faol emas":                                                 {"Объявление неактивно", "The listing is not active"},
+	"Ko'pi bilan 6 ta rasm yuklash mumkin":                            {"Можно загрузить не более 6 фотографий", "You can upload up to 6 photos"},
+	"Rasm JPEG, PNG yoki WebP formatida, kamida 200×200 piksel va 10 MB dan kichik bo'lishi kerak": {"Фото должно быть в формате JPEG, PNG или WebP, не меньше 200×200 пикселей и не больше 10 МБ", "The photo must be JPEG, PNG or WebP, at least 200×200 pixels and under 10 MB"},
 }

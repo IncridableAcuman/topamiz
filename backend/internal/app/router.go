@@ -12,7 +12,9 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/topamiz/topamiz/backend/internal/catalog"
 	"github.com/topamiz/topamiz/backend/internal/identity"
+	"github.com/topamiz/topamiz/backend/internal/listings"
 	"github.com/topamiz/topamiz/backend/internal/platform/audit"
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
@@ -34,15 +36,17 @@ type Deps struct {
 	TrustProxy     bool
 	Checkers       []health.Checker
 
-	Pool      *pgxpool.Pool
-	Limits    ratelimit.Store
-	Storage   storage.Storage
-	Mailer    mailer.Mailer
-	Hasher    *password.Hasher
-	Issuer    *token.Issuer
-	Identity  identity.Config
-	Cookie    identity.CookieConfig
-	SyncEmail bool // tests
+	Pool     *pgxpool.Pool
+	Limits   ratelimit.Store
+	Storage  storage.Storage
+	Mailer   mailer.Mailer
+	Hasher   *password.Hasher
+	Issuer   *token.Issuer
+	Identity identity.Config
+	Cookie   identity.CookieConfig
+	// MediaSecret signs listing image URLs (derived from the JWT secret).
+	MediaSecret []byte
+	SyncEmail   bool // tests
 }
 
 // App exposes the HTTP handler and services needed by background jobs.
@@ -62,7 +66,13 @@ func New(d Deps) *App {
 		Audit: rec, Log: d.Log, Config: d.Identity, SyncEmail: d.SyncEmail,
 	})
 	identityH := identity.NewHandler(identitySvc, authn, d.Limits, d.Cookie, d.AllowedOrigins)
-	usersH := users.NewHandler(users.NewService(d.Pool, d.Storage, rec, d.Log), authn, d.Limits)
+	usersSvc := users.NewService(d.Pool, d.Storage, rec, d.Log)
+	usersH := users.NewHandler(usersSvc, authn, d.Limits)
+	catalogSvc := catalog.NewService(sqlc.New(d.Pool))
+	listingsH := listings.NewHandler(listings.NewService(listings.Deps{
+		Pool: d.Pool, Catalog: catalogSvc, Profiles: usersSvc, Storage: d.Storage, Audit: rec,
+		Limits: d.Limits, Secret: d.MediaSecret, Log: d.Log,
+	}), authn, d.Limits)
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
@@ -96,6 +106,8 @@ func New(d Deps) *App {
 		r.Get("/meta", metaHandler(d.Version))
 		r.Route("/auth", identityH.Routes)
 		usersH.Routes(r)
+		catalog.NewHandler(catalogSvc).Routes(r)
+		listingsH.Routes(r)
 	})
 	return &App{Handler: r, Identity: identitySvc}
 }

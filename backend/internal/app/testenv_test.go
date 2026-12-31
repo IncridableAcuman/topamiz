@@ -71,6 +71,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 		Hasher:   password.NewHasher(password.TestParams),
 		Issuer:   token.NewIssuer([]byte("integration-test-secret-0123456789abcdef"), "topamiz", 5*time.Minute),
 		Identity: idCfg, Cookie: identity.CookieConfig{Secure: false}, SyncEmail: true,
+		MediaSecret: []byte("integration-media-secret"),
 	}
 	for _, o := range opts {
 		o(&d)
@@ -157,12 +158,17 @@ func (c *client) send(req *http.Request) resp {
 
 func (c *client) upload(path, field string, data []byte) resp {
 	c.e.t.Helper()
+	return c.uploadWith(http.MethodPut, path, field, data)
+}
+
+func (c *client) uploadWith(method, path, field string, data []byte) resp {
+	c.e.t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	fw, _ := mw.CreateFormFile(field, "photo.png")
 	fw.Write(data)
 	mw.Close()
-	req, _ := http.NewRequest(http.MethodPut, c.e.srv.URL+path, &buf)
+	req, _ := http.NewRequest(method, c.e.srv.URL+path, &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Authorization", "Bearer "+c.access)
 	return c.send(req)

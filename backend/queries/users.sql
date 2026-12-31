@@ -1,7 +1,7 @@
 -- name: CreateUser :one
 -- Returns no row when the email is taken (no aborted transaction on conflict).
-INSERT INTO users (email, password_hash, full_name)
-VALUES ($1, $2, $3)
+INSERT INTO users (email, password_hash, full_name, locale)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (email) DO NOTHING
 RETURNING *;
 
@@ -58,3 +58,10 @@ SELECT count(*) FROM users
 WHERE (sqlc.narg('query')::text IS NULL OR email ILIKE '%' || sqlc.narg('query') || '%' OR full_name ILIKE '%' || sqlc.narg('query') || '%')
   AND (sqlc.narg('role')::text IS NULL OR role = sqlc.narg('role'))
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'));
+
+-- name: SetUserLocale :one
+UPDATE users SET locale = $2 WHERE id = $1
+RETURNING *;
+
+-- name: GetUsersByIDs :many
+SELECT * FROM users WHERE id = ANY(@ids::uuid[]);

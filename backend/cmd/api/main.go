@@ -80,9 +80,10 @@ func run() error {
 			health.CheckFunc{N: "redis", F: func(ctx context.Context) error { return rdb.Ping(ctx).Err() }},
 			health.CheckFunc{N: "storage", F: store.Ping},
 		},
-		Pool:    pool,
-		Limits:  ratelimit.NewRedisStore(rdb),
-		Storage: store,
+		Pool:        pool,
+		Limits:      ratelimit.NewRedisStore(rdb),
+		Storage:     store,
+		MediaSecret: cfg.Auth.JWTSecret,
 		Mailer: mailer.NewSMTP(mailer.SMTPConfig{
 			Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From,
 		}),

@@ -96,6 +96,19 @@ func (a *Authenticator) Required(next http.Handler) http.Handler {
 	})
 }
 
+// Optional attaches the principal when a valid bearer token is present and
+// otherwise continues anonymously (public pages that show owners more).
+func (a *Authenticator) Optional(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			if p, err := a.authenticate(r); err == nil {
+				r = r.WithContext(WithPrincipal(r.Context(), p))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 var ErrAccountInactive = httpx.NewError(http.StatusForbidden, "account_inactive", "Hisobingiz vaqtincha cheklangan")
 
 func (a *Authenticator) authenticate(r *http.Request) (Principal, error) {

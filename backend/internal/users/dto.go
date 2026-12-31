@@ -24,6 +24,7 @@ type Me struct {
 	Role          string    `json:"role"`
 	Status        string    `json:"status"`
 	AvatarURL     *string   `json:"avatar_url"`
+	Locale        string    `json:"locale"`
 	CreatedAt     time.Time `json:"created_at"`
 }
 
@@ -56,7 +57,7 @@ func ToMe(u sqlc.User) Me {
 	return Me{
 		ID: u.ID, Email: u.Email, FullName: u.FullName, Phone: u.Phone,
 		EmailVerified: u.EmailVerifiedAt != nil, PhoneVerified: u.PhoneVerifiedAt != nil,
-		Role: u.Role, Status: u.Status, AvatarURL: avatarURL(u), CreatedAt: u.CreatedAt,
+		Role: u.Role, Status: u.Status, AvatarURL: avatarURL(u), Locale: u.Locale, CreatedAt: u.CreatedAt,
 	}
 }
 

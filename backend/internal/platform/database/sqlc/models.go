@@ -22,6 +22,51 @@ type AuditLog struct {
 	CreatedAt  time.Time  `json:"created_at"`
 }
 
+type Category struct {
+	ID        int16  `json:"id"`
+	Slug      string `json:"slug"`
+	Icon      string `json:"icon"`
+	NameUz    string `json:"name_uz"`
+	NameRu    string `json:"name_ru"`
+	NameEn    string `json:"name_en"`
+	Sensitive bool   `json:"sensitive"`
+	SortOrder int16  `json:"sort_order"`
+	Active    bool   `json:"active"`
+}
+
+type Listing struct {
+	ID             uuid.UUID  `json:"id"`
+	OwnerID        uuid.UUID  `json:"owner_id"`
+	Kind           string     `json:"kind"`
+	Status         string     `json:"status"`
+	CloseReason    *string    `json:"close_reason"`
+	Title          string     `json:"title"`
+	Description    string     `json:"description"`
+	CategoryID     int16      `json:"category_id"`
+	RegionID       int16      `json:"region_id"`
+	Place          string     `json:"place"`
+	OccurredOn     time.Time  `json:"occurred_on"`
+	Color          *string    `json:"color"`
+	Brand          *string    `json:"brand"`
+	PrivateDetails string     `json:"private_details"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	ClosedAt       *time.Time `json:"closed_at"`
+	DeletedAt      *time.Time `json:"deleted_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type ListingImage struct {
+	ID        uuid.UUID `json:"id"`
+	ListingID uuid.UUID `json:"listing_id"`
+	KeyFull   string    `json:"key_full"`
+	KeyThumb  string    `json:"key_thumb"`
+	Width     int32     `json:"width"`
+	Height    int32     `json:"height"`
+	Position  int16     `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type OneTimeToken struct {
 	ID        uuid.UUID  `json:"id"`
 	UserID    uuid.UUID  `json:"user_id"`
@@ -47,6 +92,15 @@ type RefreshToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 	ExpiresAt time.Time  `json:"expires_at"`
 	UsedAt    *time.Time `json:"used_at"`
+}
+
+type Region struct {
+	ID        int16  `json:"id"`
+	Slug      string `json:"slug"`
+	NameUz    string `json:"name_uz"`
+	NameRu    string `json:"name_ru"`
+	NameEn    string `json:"name_en"`
+	SortOrder int16  `json:"sort_order"`
 }
 
 type Session struct {
@@ -76,4 +130,5 @@ type User struct {
 	PasswordChangedAt time.Time  `json:"password_changed_at"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
+	Locale            string     `json:"locale"`
 }
