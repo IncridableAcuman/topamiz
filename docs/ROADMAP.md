@@ -10,7 +10,7 @@
 | Phase 5 | Mukofot kelishuvi va to'lov: Payme sandbox, 10% komissiya, refund, karta raqami himoyasi | ✅ Bajarildi (sandbox) |
 | Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | ✅ Bajarildi |
 | Phase 7 | Admin panel va moderatsiya | ✅ Bajarildi |
-| Phase 8 | Production readiness | ⏳ Keyingi |
+| Phase 8 | Production readiness: shifrlash, xavfsizlik auditi, Render/Neon deploy, zaxira, yuklama testi, monitoring, moderatsiya, hisobni o'chirish | ✅ Kod bajarildi — tashqi bog'liqliklar kutilmoqda (pastda) |
 
 MVP tamoyili: avval e'lon → qidiruv → moslik → egalik tasdig'i → chat → qaytarish zanjiri;
 to'lov majburiy emas (D3).
@@ -68,16 +68,38 @@ to'lov majburiy emas (D3).
 - Chatda rasm/fayl yuborish — keyinroq (private S3 va imzolangan havola bilan).
 - Xabarlar uchun email/push xabarnoma (oflayn foydalanuvchiga) — hozir faqat ilova ichida.
 - Payout'ni topshirish yakunlanishiga bog'lash — payout modeli tasdiqlangach (D6).
-- Chatda Telegram/email kabi boshqa kontaktlar — PO qarori kutilmoqda (DECISIONS, kutilayotgan qarorlar).
+- ~~Chatda Telegram/email kabi boshqa kontaktlar~~ — Phase 8 da ogohlantirish + belgi (T34).
 - Chat tarixini saqlash muddati — PO qarori kutilmoqda.
 - Yozayotganini ko'rsatish (typing) va onlayn holati — ixtiyoriy, keyinroq.
 
 ## Phase 7 dan qolganlar
 
-- Olib tashlangan e'lon egasi uchun e'tiroz (apellyatsiya) oqimi — PO qarori kutilmoqda (moderatsiya siyosati).
-- Chatda boshqa kontaktlar uchun ogohlantirish va avtomatik belgi — PO qarori kutilmoqda.
+- ~~Olib tashlangan e'lon egasi uchun e'tiroz (apellyatsiya) oqimi~~ — Phase 8 da bajarildi.
+- ~~Chatda boshqa kontaktlar uchun ogohlantirish va avtomatik belgi~~ — Phase 8 da bajarildi.
 - Nizolarni xodimga tayinlash va "menga tayinlangan" filtri.
 - Foydalanuvchiga ogohlantirish yuborish (to'xtatmasdan) — hozir faqat to'xtatish/blok.
 - Statistika grafiklari (kunlik dinamika) va CSV eksport — hozircha faqat joriy sonlar.
-- Audit jurnalini arxivlash/saqlash muddati — Phase 8 (shaxsiy ma'lumotlar qarori bilan).
+- Audit jurnalini arxivlash/saqlash muddati — tavsiya DATA_RETENTION.md'da, PO/yurist qarori kutilmoqda.
 - Moderatsiya harakatlari uchun email xabarnoma — hozir faqat ilova ichida.
+
+## Phase 8 natijasi va ishga tushirishdan oldin qolganlar
+
+Bajarildi (kod, test, hujjat): e'lon maxfiy belgilarini shifrlash va kalit rotatsiyasi; xavfsizlik auditi va
+HIGH/MEDIUM tuzatishlar; Render Blueprint + production Docker image (bitta origin); bootstrap admin;
+shifrlangan zaxira va tiklash testi; Payme callback deadlock tuzatildi; yuklama testi va xotira chegarasi;
+`/api/v1/admin/system`; e'tirozlar, avtomatik belgilar, navbat ustuvorligi, info sahifalar; hisobni
+anonimlashtirish orqali o'chirish. Hisobot: `docs/audits/PHASE_8_INITIAL_AUDIT.md`.
+
+**Tashqi bog'liqliklar (bloklovchi):**
+
+- Neon, R2/S3, SMTP va Render hisoblarini yaratish, secretlarni kiritish (`docs/DEPLOYMENT.md`).
+- Birinchi production zaxirasi va tiklash testi, uptime monitor va log ogohlantirishlari.
+- Yurist: shaxsiy ma'lumotlar lokalizatsiyasi (hosting AQShda), maxfiylik siyosati va shartlar matni (hozir qoralama),
+  saqlash muddatlari.
+- PO qarorlari: MEDIUM-1 (ro'yxatdan o'tishda email mavjudligi), MEDIUM-6 (moderatorning maxfiy javoblarga kirishi).
+
+**Real pul uchun (alohida):** Payme shartnomasi, payout modeli (D6), fiskalizatsiya, Payme IP allowlist (MEDIUM-5).
+
+**Keyinroq:** saqlash muddatlari uchun tozalash ishlari (qaror bilan), ma'lumot eksporti, frontend xato
+yig'ish, WebSocket ko'p ulanishli yuklama testi, Render+Neon'da qayta o'lchov, admin "Tizim" sahifasi (UI),
+alohida `MEDIA_SIGNING_KEY` (LOW-5).

@@ -235,6 +235,41 @@ nizo ochilgan ariza ──▶ butun chat (tugma bosilganda, audit)
 - Frontend: `/admin` bo'limi umumiy tablar bilan (umumiy, shikoyatlar, nizolar, to'lovlar, foydalanuvchilar,
   audit — oxirgisi faqat admin). Foydalanuvchi menyusida bitta "Boshqaruv paneli" bandi.
 
+## Production readiness (Phase 8)
+
+**Shifrlash (`platform/secretbox`).** AES-256-GCM key ring. v2 shifrmatn `0x02 | keyID | nonce | ct`, eski v1
+(`0x01 | nonce | ct`) 1-kalit bilan ochiladi. Associated data shifrmatnni qatorga bog'laydi: e'lon uchun
+`listing-private:<id>`, shuningdek ariza dalili, javoblari va topshirish kodi. Ochilmasa xato "baland ovozda"
+qaytadi va logga faqat ID va key_id yoziladi. `internal/rekey` + `topamizctl rotate-keys` barcha
+shifrmatnlarni faol kalit bilan qayta shifrlaydi: keyset batch, round-trip tekshiruvi va compare-and-set.
+
+**Bitta origin (`platform/webapp`).** `PUBLIC_DIR` berilsa API jarayoni SPA'ni ham beradi: hash'langan assetlar
+`immutable`, `index.html` `no-cache`, inline-script hash'i bilan CSP. `/api/*` va GET bo'lmagan so'rovlar SPA'ga
+tushmaydi (JSON 404). Root `Dockerfile`: node → web build (`VITE_API_URL=""`), golang → `api` + `topamizctl`,
+distroless nonroot.
+
+**Proksi va IP (`httpx.TrustedProxy`).** Mijoz IP'si `X-Forwarded-For`ning o'ng tomonidan `TRUSTED_PROXY_HOPS`
+bo'yicha yoki bitta `CLIENT_IP_HEADER` dan olinadi. Rate limit, login bloki (email+IP) va audit shu IP'ni
+ishlatadi.
+
+**Tranzaksiya ichida o'qish.** Qator qulfi ushlab turilgan paytda ikkinchi pool ulanishi orqali o'qish
+taqiqlangan, aks holda konkurent so'rovlar pool'ni deadlock qiladi. Modullar `…Tx(ctx, q, …)` variantlarini
+beradi (`claims.PartiesTx`, `listings.MatchRecordTx`, `claims.LockApproved`).
+
+**Hisobni o'chirish (`identity.AccountHook`).** `identity.DeleteAccount` bitta tranzaksiyada har modulning
+hook'ini chaqiradi. Claims, messaging va rewards ochiq ish bo'lsa rad etadi; listings e'lonlarni va maxfiy
+belgilarni tozalaydi; users avatar faylini commit'dan keyin o'chiradi. So'ng `users` qatori anonimlashtiriladi
+(`status = 'deleted'`). Modullar bir-birining jadvaliga tegmaydi: har biri o'z so'rovi bilan, berilgan `q` orqali.
+
+**Moderatsiya qo'shimchalari.** `listings/appeals.go` (e'tiroz, boshqa moderator hal qiladi), `listings/policy.go`
+(taqiqlangan buyumlar regex'i → `FlagListing`, `reporter_id` NULL bo'lgan tizim shikoyati),
+`platform/contactguard.FindExternal` (havola, @handle, email → `messages.contact_flag` + `contact_detected`
+shikoyati), navbat vaznli `priority` bo'yicha.
+
+**Operatsiyalar.** `GET /api/v1/admin/system` (faqat admin): runtime, DB pool va matching navbati.
+`cmd/loadtest`: yuklama vositasi. `deploy/backup/*`: shifrlangan zaxira, alohida bazaga tiklash testi, media
+nusxasi. Batafsil: `docs/DEPLOYMENT.md`, `docs/operations/*`, `docs/security/*`.
+
 ## Bildirishnomalar (`internal/notifications`)
 
 - `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`, `reward.*`, `payment.*`,
@@ -285,3 +320,5 @@ Qarang: [README](../README.md).
 | Frontend unit/komponent | Vitest + Testing Library | `cd frontend && npm test` |
 | E2E | Playwright (desktop + mobil) | `cd frontend && npm run test:e2e` |
 | E2E full stack | API + DB + Redis + S3 + Mailpit | `make up && cd frontend && npm run test:e2e:full` |
+| Yuklama | `cmd/loadtest` (bir martalik baza) | `cd backend && go run ./cmd/loadtest -base …` |
+| Production image | Docker | `docker build -t topamiz .` |
