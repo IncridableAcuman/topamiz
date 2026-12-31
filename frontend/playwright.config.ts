@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const fullStack = !!process.env.E2E_FULL_STACK
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
@@ -12,13 +14,19 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: fullStack ? undefined : /auth\.e2e\.ts/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testIgnore: /auth\.e2e\.ts/ },
   ],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    // E2E_FULL_STACK=1 also starts the Go API (needs `make up` first).
+    ...(fullStack
+      ? [{ command: 'make -C .. api', url: 'http://localhost:8080/readyz', reuseExistingServer: !process.env.CI, timeout: 180_000 }]
+      : []),
+  ],
 })

@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useChangePassword, useRevokeOtherSessions, useRevokeSession, useSessions } from '@/features/auth/hooks'
 import { type ChangePasswordValues, changePasswordSchema } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/lib/form-errors'
+import { formatDateTimeUz } from '@/lib/format'
 import { describeUserAgent } from '@/lib/user-agent'
 import { SectionCard } from './account-layout'
 
@@ -67,8 +68,6 @@ function ChangePasswordForm() {
   )
 }
 
-const dateFmt = new Intl.DateTimeFormat('uz-UZ', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-
 function SessionsList() {
   const { data, isPending, isError, refetch } = useSessions()
   const revoke = useRevokeSession()
@@ -112,7 +111,7 @@ function SessionsList() {
                   {s.current && <span className="rounded-full bg-found-soft px-2 py-0.5 text-[11px] font-semibold text-found">Shu qurilma</span>}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {s.ip || 'IP noma’lum'} · oxirgi faollik {dateFmt.format(new Date(s.last_used_at))}
+                  {s.ip || 'IP noma’lum'} · oxirgi faollik {formatDateTimeUz(new Date(s.last_used_at))}
                 </p>
               </div>
               {!s.current && (

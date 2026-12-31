@@ -1,17 +1,10 @@
 import type { RouteObject } from 'react-router'
 import { RootLayout } from '@/components/layout/root-layout'
 import { GuestOnly, RequireAuth } from '@/features/auth/guards'
-import { AccountLayout } from '@/pages/account/account-layout'
-import { ProfilePage } from '@/pages/account/profile-page'
-import { SecurityPage } from '@/pages/account/security-page'
-import { ForgotPasswordPage } from '@/pages/auth/forgot-password-page'
-import { LoginPage } from '@/pages/auth/login-page'
-import { RegisterPage } from '@/pages/auth/register-page'
-import { ResetPasswordPage } from '@/pages/auth/reset-password-page'
-import { VerifyEmailPage } from '@/pages/auth/verify-email-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
 import { HomePage } from '@/pages/home/home-page'
 import { NotFoundPage } from '@/pages/not-found-page'
+import { AccountLayout, ForgotPasswordPage, LoginPage, ProfilePage, RegisterPage, ResetPasswordPage, SecurityPage, VerifyEmailPage } from './lazy-pages'
 
 export const routes: RouteObject[] = [
   {

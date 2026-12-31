@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:full": "E2E_FULL_STACK=1 playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
