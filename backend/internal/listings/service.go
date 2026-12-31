@@ -263,6 +263,9 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in Input) (Listi
 		if err := s.changed(ctx, q, row.ID); err != nil {
 			return err
 		}
+		if err := s.screen(ctx, q, row.ID, c); err != nil {
+			return err
+		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingCreated, TargetType: "listing", TargetID: row.ID.String(),
 			Metadata: map[string]any{"kind": row.Kind}})
 	})
@@ -270,6 +273,20 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in Input) (Listi
 		return Listing{}, err
 	}
 	return s.render(ctx, &p, row)
+}
+
+// screen flags a listing whose public text names a prohibited item for
+// moderator review. It never blocks or hides the listing: a lost hunting
+// rifle licence or a found pill box are legitimate.
+func (s *Service) screen(ctx context.Context, q *sqlc.Queries, id uuid.UUID, c cleanInput) error {
+	word := ProhibitedMatch(c.title, c.description)
+	if word == "" {
+		return nil
+	}
+	if err := q.FlagListing(ctx, sqlc.FlagListingParams{ListingID: id, Note: optionalText("auto: " + word)}); err != nil {
+		return err
+	}
+	return s.audit.Record(ctx, q, audit.Entry{Action: audit.ListingAutoFlagged, TargetType: "listing", TargetID: id.String(), Metadata: map[string]any{"word": word}})
 }
 
 func (s *Service) changed(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
@@ -324,6 +341,9 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, id uuid.UUID, in
 			return err
 		}
 		if err := s.changed(ctx, q, id); err != nil {
+			return err
+		}
+		if err := s.screen(ctx, q, id, c); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingUpdated, TargetType: "listing", TargetID: id.String()})

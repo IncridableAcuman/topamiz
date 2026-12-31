@@ -43,7 +43,10 @@ func (h *Handler) Routes(r chi.Router) {
 		r.With(ratelimit.PerIP(h.limits, "listing-images", 60, time.Hour)).Post("/listings/{id}/images", h.addImage)
 		r.Delete("/listings/{id}/images/{imageID}", h.deleteImage)
 		r.With(ratelimit.PerIP(h.limits, "listing-reports", 30, time.Hour)).Post("/listings/{id}/report", h.report)
+		r.Get("/listings/{id}/appeal", h.myAppeal)
+		r.With(ratelimit.PerIP(h.limits, "listing-appeals", 10, time.Hour)).Post("/listings/{id}/appeal", h.appeal)
 	})
+	r.Get("/policy/prohibited", h.policy)
 	h.staffRoutes(r)
 }
 
@@ -68,7 +71,81 @@ func (h *Handler) staffRoutes(r chi.Router) {
 		r.Post("/admin/listings/{id}/remove", h.staffRemove)
 		r.Post("/admin/listings/{id}/restore", h.staffRestore)
 		r.Post("/admin/listings/{id}/dismiss-reports", h.staffDismiss)
+		r.Get("/admin/appeals", h.staffAppeals)
+		r.Post("/admin/appeals/{id}/resolve", h.staffResolveAppeal)
 	})
+}
+
+func (h *Handler) policy(w http.ResponseWriter, r *http.Request) {
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": Prohibited})
+}
+
+func (h *Handler) myAppeal(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	a, err := h.svc.MyAppeal(r.Context(), auth.MustPrincipal(r.Context()), id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, a)
+}
+
+func (h *Handler) appeal(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrNotFound)
+		return
+	}
+	var in struct {
+		Reason   string `json:"reason"`
+		Evidence string `json:"evidence"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	a, err := h.svc.SubmitAppeal(r.Context(), auth.MustPrincipal(r.Context()), id, in.Reason, in.Evidence)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, a)
+}
+
+func (h *Handler) staffAppeals(w http.ResponseWriter, r *http.Request) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	items, more, err := h.svc.StaffAppeals(r.Context(), r.URL.Query().Get("status"), page)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "page": max(page, 1), "has_more": more})
+}
+
+func (h *Handler) staffResolveAppeal(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r, "id")
+	if !ok {
+		httpx.WriteError(w, r, ErrAppealNotFound)
+		return
+	}
+	var in struct {
+		Outcome string `json:"outcome"`
+		Note    string `json:"note"`
+	}
+	if err := httpx.DecodeJSON(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	out, err := h.svc.ResolveAppeal(r.Context(), auth.MustPrincipal(r.Context()), id, in.Outcome, in.Note)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 func (h *Handler) report(w http.ResponseWriter, r *http.Request) {

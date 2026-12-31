@@ -112,6 +112,12 @@ LIMIT @lim;
 -- Investigations: deleted listings included.
 SELECT * FROM listings WHERE id = ANY(@ids::uuid[]);
 
+-- name: FlagListing :exec
+-- An automatic flag (no reporter), e.g. prohibited-item words.
+INSERT INTO listing_reports (listing_id, reporter_id, reason, note)
+VALUES (@listing_id, NULL, 'prohibited', @note)
+ON CONFLICT (listing_id) WHERE reporter_id IS NULL DO NOTHING;
+
 -- name: CreateListingReport :execrows
 INSERT INTO listing_reports (listing_id, reporter_id, reason, note)
 VALUES ($1, $2, $3, $4)
@@ -119,12 +125,19 @@ ON CONFLICT (listing_id, reporter_id) DO NOTHING;
 
 -- name: ListReportedListings :many
 -- Moderation queue: one row per listing with reports in the given status.
+-- Priority weighs what the reports allege (scam and prohibited items first);
+-- it orders the queue only: no number of reports hides a listing by itself.
 SELECT listing_id, count(*)::int AS reports, array_agg(DISTINCT reason)::text[] AS reasons,
-       min(created_at)::timestamptz AS first_at, max(created_at)::timestamptz AS last_at
+       min(created_at)::timestamptz AS first_at, max(created_at)::timestamptz AS last_at,
+       sum(CASE WHEN reporter_id IS NULL THEN 1
+                WHEN reason IN ('scam', 'prohibited') THEN 3
+                WHEN reason IN ('fake', 'offensive') THEN 2
+                ELSE 1 END)::int AS priority,
+       bool_or(reporter_id IS NULL) AS auto_flagged
 FROM listing_reports
 WHERE status = @status
 GROUP BY listing_id
-ORDER BY count(*) DESC, min(created_at)
+ORDER BY priority DESC, min(created_at)
 LIMIT @lim OFFSET @off;
 
 -- name: ListReportsForListing :many
@@ -136,13 +149,13 @@ WHERE listing_id = @listing_id AND status = 'open';
 
 -- name: RemoveListing :one
 UPDATE listings
-SET status = 'removed', close_reason = NULL, removed_reason = $2, removed_note = $3, removed_at = now()
+SET status = 'removed', close_reason = NULL, removed_reason = $2, removed_note = $3, removed_at = now(), removed_by = @removed_by
 WHERE id = $1 AND status <> 'removed' AND deleted_at IS NULL
 RETURNING *;
 
 -- name: RestoreListing :one
 UPDATE listings
-SET status = 'active', removed_reason = NULL, removed_note = NULL, removed_at = NULL, closed_at = NULL
+SET status = 'active', removed_reason = NULL, removed_note = NULL, removed_at = NULL, removed_by = NULL, closed_at = NULL
 WHERE id = $1 AND status = 'removed' AND deleted_at IS NULL
 RETURNING *;
 

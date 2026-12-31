@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 const TABS = [
   { to: '/admin', label: 'admin.navDashboard', end: true, adminOnly: false },
   { to: '/admin/reports', label: 'admin.navReports', end: false, adminOnly: false },
+  { to: '/admin/appeals', label: 'appeal.queueTitle', end: false, adminOnly: false },
   { to: '/admin/disputes', label: 'staff.disputesTitle', end: false, adminOnly: false },
   { to: '/admin/payments', label: 'staffPay.title', end: false, adminOnly: false },
   { to: '/admin/users', label: 'admin.navUsers', end: false, adminOnly: false },

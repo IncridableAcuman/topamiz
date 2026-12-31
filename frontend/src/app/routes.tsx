@@ -12,6 +12,8 @@ import {
   AdminMessageReportPage,
   AdminPaymentsPage,
   AdminReportsPage,
+  AdminAppealsPage,
+  InfoPage,
   AdminUsersPage,
   BrowsePage,
   PaymentPage,
@@ -50,6 +52,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <AdminDashboardPage /> },
           { path: 'reports', element: <AdminReportsPage /> },
+          { path: 'appeals', element: <AdminAppealsPage /> },
           { path: 'listings/:id', element: <AdminListingReportPage /> },
           { path: 'message-reports/:id', element: <AdminMessageReportPage /> },
           { path: 'disputes', element: <DisputesPage /> },
@@ -82,6 +85,11 @@ export const routes: RouteObject[] = [
           { path: 'security', element: <SecurityPage /> },
         ],
       },
+      // Rules, privacy, safety and contact: static pages linked from the footer.
+      { path: 'terms', element: <InfoPage page="terms" /> },
+      { path: 'privacy', element: <InfoPage page="privacy" /> },
+      { path: 'safety', element: <InfoPage page="safety" /> },
+      { path: 'contact', element: <InfoPage page="contact" /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

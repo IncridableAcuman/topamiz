@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { UserAvatar } from '@/features/auth/user-avatar'
 import { catchUp, discardFailed, loadOlder, useConversation, useMarkConversationRead, useReportMessage, useSendMessage, useThread } from '@/features/messaging/hooks'
-import { type Conversation, MAX_BODY, type Message, REPORT_REASONS, type ReportReason } from '@/features/messaging/types'
+import { type Conversation, MAX_BODY, type Message, REPORT_REASONS, type ReportReason, findExternalContact } from '@/features/messaging/types'
 import { useRealtimeStore } from '@/features/realtime/store'
 import { useLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -216,6 +216,11 @@ function Bubble({ m, c, receipt, onReport }: { m: Message; c: Conversation; rece
         >
           {m.body}
         </div>
+        {m.contact_warning && (
+          <p className={cn('mt-1 flex items-start gap-1 px-1 text-[11px] text-amber-700 dark:text-amber-300', m.mine && 'justify-end')}>
+            <ShieldAlert className="mt-px size-3 shrink-0" aria-hidden /> {t(m.mine ? 'chat.contactWarningMine' : 'chat.contactWarningOther')}
+          </p>
+        )}
         <p className={cn('mt-0.5 flex items-center gap-1 px-1 text-[11px] text-muted-foreground', m.mine && 'justify-end')}>
           {m.failed ? (
             <span className="flex flex-wrap items-center gap-2 text-destructive">
@@ -258,6 +263,7 @@ function Composer({ c, onSent }: { c: Conversation; onSent: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const text = body.trim()
+  const external = findExternalContact(text)
 
   useLayoutEffect(() => {
     const el = area.current
@@ -298,6 +304,11 @@ function Composer({ c, onSent }: { c: Conversation; onSent: () => void }) {
       {error && (
         <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
+        </p>
+      )}
+      {external && !error && (
+        <p role="status" className="mb-2 flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {t('chat.contactTyping')}
         </p>
       )}
       <div className="flex items-end gap-2">

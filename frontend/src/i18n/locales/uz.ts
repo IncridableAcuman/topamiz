@@ -474,9 +474,14 @@ const uz = {
     handoverReminder: '«{{listing}}»: topgan inson buyumni topshirgan — olgan bo‘lsangiz tasdiqlang',
     listingRemoved: '«{{listing}}» e’loningiz moderatorlar tomonidan olib tashlandi',
     listingRestored: '«{{listing}}» e’loningiz qayta tiklandi',
+    appealResolved: '«{{listing}}» bo‘yicha e’tirozingiz ko‘rib chiqildi: {{outcome}}',
     generic: 'Yangi xabar',
   },
   chat: {
+    contactTyping: 'Xabarda havola, @username yoki email bor. U yuboriladi, lekin ikkala tomon ogohlantirish ko‘radi va moderatorlar tekshiradi. Xavfsizlik uchun muloqotni shu yerda davom ettiring.',
+    contactWarningMine: 'Tashqi kontakt aniqlandi — moderatorlar tekshiradi. Platformadan tashqarida himoya yo‘q.',
+    contactWarningOther: 'Ehtiyot bo‘ling: bu xabarda platformadan tashqari kontakt bor. Pul yoki shaxsiy ma’lumot so‘ralsa, shikoyat qiling.',
+    reason_contact_detected: 'Tashqi kontakt (avtomatik)',
     you: 'Siz',
     closedTag: 'Yopilgan',
     pageTitle: 'Xabarlar',
@@ -743,6 +748,10 @@ const uz = {
     tracking: 'Nizo holati',
   },
   admin: {
+    autoFlag: 'Avtomatik belgi',
+    priority_high: 'Yuqori ustuvorlik',
+    priority_medium: 'O‘rta ustuvorlik',
+    priority_low: 'Past ustuvorlik',
     menu: 'Boshqaruv paneli',
     sectionsLabel: 'Boshqaruv bo‘limlari',
     navDashboard: 'Umumiy',
@@ -892,7 +901,7 @@ const uz = {
     reportSend: 'Yuborish',
     reportThanks: 'Rahmat! Moderatorlar tekshiradi.',
     removedOwnerTitle: 'E’loningiz moderatorlar tomonidan olib tashlandi. Sabab: {{reason}}',
-    removedOwnerHint: 'U boshqalarga ko‘rinmaydi. Xato deb hisoblasangiz, qo‘llab-quvvatlash xizmatiga yozing.',
+    removedOwnerHint: 'U boshqalarga ko‘rinmaydi. Xato deb hisoblasangiz, e’tiroz yuboring — uni boshqa moderator ko‘rib chiqadi.',
   },
   staff: {
     disputesTitle: 'Nizolar',
@@ -1251,6 +1260,130 @@ const uz = {
   device: {
     browser: 'Brauzer',
     unknown: "Noma'lum qurilma",
+  },
+  appeal: {
+    open: 'E’tiroz bildirish',
+    title: 'Olib tashlash ustidan e’tiroz',
+    lead: 'Nima uchun e’lon qaytarilishi kerakligini yozing. E’tirozni e’lonni olib tashlagan moderator emas, boshqasi ko‘rib chiqadi. Har bir olib tashlash uchun bitta e’tiroz.',
+    reason: 'Sabab',
+    reasonHint: 'Kamida {{min}} ta belgi. Telefon yoki karta raqamini yozmang.',
+    evidence: 'Dalil (ixtiyoriy)',
+    evidenceHint: 'Masalan: chek raqami, buyum tavsifi, voqea tafsilotlari.',
+    send: 'Yuborish',
+    sent: 'E’tiroz yuborildi. Natija haqida xabar olasiz.',
+    status_open: 'E’tirozingiz ko‘rib chiqilmoqda',
+    status_accepted: 'E’tiroz qabul qilindi — e’lon qayta tiklandi',
+    status_rejected: 'E’tiroz rad etildi',
+    queueTitle: 'E’tirozlar',
+    queueLead: 'Egalari olib tashlashga qarshi e’tirozlari. E’lonni olib tashlagan moderator o‘z qarorini ko‘rib chiqa olmaydi; har bir qaror audit jurnaliga yoziladi va egasiga xabar beriladi.',
+    queueEmpty: 'E’tiroz yo‘q',
+    tab_open: 'Ochiq',
+    tab_accepted: 'Qabul qilingan',
+    tab_rejected: 'Rad etilgan',
+    accept: 'Qabul qilish',
+    reject: 'Rad etish',
+    acceptTitle: 'E’tirozni qabul qilish',
+    acceptLead: 'E’lon qayta tiklanadi va moslik qidiruvi qayta ishga tushadi. Egasi xabar oladi.',
+    rejectTitle: 'E’tirozni rad etish',
+    rejectLead: 'E’lon olib tashlangan holda qoladi. Egasi sababni ko‘radi.',
+    note: 'Egasi uchun izoh',
+    noteHint: 'Rad etishda kamida 10 ta belgi. Egasi shu matnni ko‘radi.',
+    resolved: 'Qaror saqlandi',
+  },
+  info: {
+    draft: 'Qoralama: bu matn yurist tomonidan O‘zbekiston qonunchiligiga (jumladan «Shaxsga doir ma’lumotlar to‘g‘risida»gi qonunga) muvofiqligi tekshirilmagan.',
+    prohibitedTitle: 'Taqiqlangan e’lonlar',
+    prohibitedLead: 'Bunday e’lonlar moderatorlar tomonidan olib tashlanadi. Hujjat va uy hayvonlari taqiqlanmagan — ularni egasiga qaytarish platformaning maqsadi. Shikoyatlar soni e’lonni avtomatik yashirmaydi: har birini moderator ko‘rib chiqadi.',
+    prohibited: {
+      weapons: {
+        title: 'Qurol va o‘q-dorilar',
+        text: 'O‘qotar va sovuq qurol, o‘q-dori, portlovchi moddalar. Topilgan qurolni politsiyaga topshiring.',
+      },
+      drugs: {
+        title: 'Giyohvand va kuchli ta’sirli moddalar',
+        text: 'Narkotik, psixotrop moddalar va retseptli dorilar.',
+      },
+      sale: {
+        title: 'Sotish va reklama',
+        text: 'TOPAMIZ savdo maydoni emas: tovar yoki xizmat sotish, reklama taqiqlanadi.',
+      },
+      stolen: {
+        title: 'To‘lov evaziga qaytarish',
+        text: 'Buyumni pul evaziga «garovda» ushlab turish yoki platformadan tashqarida pul talab qilish.',
+      },
+      personal_data: {
+        title: 'Shaxsiy ma’lumotlar',
+        text: 'Ommaviy matnda hujjat raqamlari, telefon, manzil yoki boshqa odamning ma’lumotlari.',
+      },
+      adult: {
+        title: 'Kattalar uchun kontent',
+        text: 'Shahvoniy yoki odobsiz mazmun.',
+      },
+      hate: {
+        title: 'Tahdid va haqorat',
+        text: 'Tahdid, kamsitish, ta’qib.',
+      },
+      counterfeit: {
+        title: 'Soxta narsalar',
+        text: 'Soxta pul, hujjat yoki tovarlar.',
+      },
+    },
+    terms: {
+      title: 'Foydalanish qoidalari',
+      lead: 'TOPAMIZ yo‘qolgan buyumlarni egasiga xavfsiz qaytarish uchun. Platformadan foydalanib, quyidagi qoidalarga rozilik bildirasiz.',
+      sections: [
+        {
+          title: 'Asosiy qoidalar',
+          items: ['E’lonlarda faqat haqiqiy yo‘qotilgan yoki topilgan buyumlarni joylang.', 'Telefon raqami, karta raqami va tashqi kontaktlarni ommaviy matnda yozmang — muloqot platforma chati orqali.', 'Egalikni tasdiqlash savollariga faqat o‘zingiz bilgan haqiqiy javoblarni bering.', 'Mukofot ixtiyoriy; uning miqdori ikki tomon kelishuvi bilan belgilanadi.'],
+        },
+        {
+          title: 'Moderatsiya',
+          items: ['Qoidalarni buzgan e’lonlar olib tashlanadi; egasi sababni ko‘radi va bir marta e’tiroz bildira oladi.', 'Chatdagi tashqi havola va email’lar bloklanmaydi, lekin ogohlantirish bilan moderatorga yuboriladi.', 'Firibgarlik yoki tahdid uchun hisob to‘xtatilishi yoki bloklanishi mumkin.'],
+        },
+      ],
+    },
+    privacy: {
+      title: 'Maxfiylik',
+      lead: 'Qanday ma’lumot yig‘amiz va qanday himoya qilamiz.',
+      sections: [
+        {
+          title: 'Nimani saqlaymiz',
+          items: ['Hisob: ism, email, ixtiyoriy telefon (hech kimga ko‘rsatilmaydi).', 'E’lonlar va rasmlar (rasmlardan joylashuv metama’lumotlari o‘chiriladi).', 'Egalikni tasdiqlash ma’lumotlari (IMEI, yashirin belgilar, javoblar) — shifrlangan holda, ommaga hech qachon ko‘rsatilmaydi.', 'Chat xabarlari — nizo va xavfsizlik tekshiruvi uchun.'],
+        },
+        {
+          title: 'Kim ko‘radi',
+          items: ['Boshqa foydalanuvchilar faqat «Ali V.» ko‘rinishidagi ommaviy profilingizni ko‘radi.', 'Moderatorlar maxfiy ma’lumotlarni faqat nizo tekshiruvida ko‘radi; har bir ochilish audit jurnaliga yoziladi.'],
+        },
+        {
+          title: 'Huquqlaringiz',
+          items: ['Profil ma’lumotlarini o‘zgartirish va sessiyalarni yopish mumkin.', 'Hisobni o‘chirish va ma’lumotlarni saqlash muddatlari: docs/security/DATA_RETENTION.md da tavsiflangan, yurist tasdig‘i kutilmoqda.'],
+        },
+      ],
+    },
+    safety: {
+      title: 'Xavfsiz topshirish',
+      lead: 'Buyumni qaytarishda o‘zingizni himoya qiling.',
+      sections: [
+        {
+          title: 'Uchrashuv',
+          items: ['Gavjum, yorug‘ joyda (metro bekati, savdo markazi, politsiya posti yonida) uchrashing.', 'Topshirish kodi faqat egada: topuvchi kodni kiritmaguncha buyumni bermang.', 'Ikki tomon platformada topshirishni tasdiqlaydi.'],
+        },
+        {
+          title: 'Firibgarlik belgilari',
+          items: ['Oldindan pul, karta raqami yoki SMS-kod so‘rash.', 'Telegram yoki boshqa ilovaga o‘tishni talab qilish.', 'Egalik savollariga javob bermay «buyum meniki» deyish.', 'Shubha bo‘lsa — xabar yoki e’lon ustidan shikoyat qiling.'],
+        },
+      ],
+    },
+    contact: {
+      title: 'Aloqa',
+      lead: 'Muammo bo‘lsa, eng tez yo‘l — platformadagi vositalar.',
+      sections: [
+        {
+          title: 'Qanday murojaat qilish',
+          items: ['E’lon yoki chat xabari ustidan: «Shikoyat qilish» tugmasi.', 'Ariza qarori bo‘yicha: ariza sahifasida nizo oching.', 'E’loningiz olib tashlangan bo‘lsa: e’lon sahifasida «E’tiroz bildirish».'],
+        },
+      ],
+    },
   },
 } as const
 

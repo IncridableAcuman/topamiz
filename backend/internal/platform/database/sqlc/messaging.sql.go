@@ -114,10 +114,10 @@ ON CONFLICT (message_id, reporter_id) DO NOTHING
 `
 
 type CreateMessageReportParams struct {
-	MessageID  int64     `json:"message_id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	Reason     string    `json:"reason"`
-	Note       *string   `json:"note"`
+	MessageID  int64      `json:"message_id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
+	Reason     string     `json:"reason"`
+	Note       *string    `json:"note"`
 }
 
 func (q *Queries) CreateMessageReport(ctx context.Context, arg CreateMessageReportParams) (int64, error) {
@@ -131,6 +131,23 @@ func (q *Queries) CreateMessageReport(ctx context.Context, arg CreateMessageRepo
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const flagMessage = `-- name: FlagMessage :exec
+INSERT INTO message_reports (message_id, reporter_id, reason, note)
+VALUES ($1, NULL, 'contact_detected', $2)
+ON CONFLICT (message_id) WHERE reporter_id IS NULL DO NOTHING
+`
+
+type FlagMessageParams struct {
+	MessageID int64   `json:"message_id"`
+	Note      *string `json:"note"`
+}
+
+// An automatic flag (no reporter) for the moderation queue.
+func (q *Queries) FlagMessage(ctx context.Context, arg FlagMessageParams) error {
+	_, err := q.db.Exec(ctx, flagMessage, arg.MessageID, arg.Note)
+	return err
 }
 
 const getConversation = `-- name: GetConversation :one
@@ -255,7 +272,7 @@ func (q *Queries) GetHandoverByClaimForUpdate(ctx context.Context, claimID uuid.
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages WHERE id = $1
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages WHERE id = $1
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id int64) (Message, error) {
@@ -269,12 +286,13 @@ func (q *Queries) GetMessage(ctx context.Context, id int64) (Message, error) {
 		&i.Body,
 		&i.ClientID,
 		&i.CreatedAt,
+		&i.ContactFlag,
 	)
 	return i, err
 }
 
 const getMessageByClientID = `-- name: GetMessageByClientID :one
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages WHERE conversation_id = $1 AND sender_id = $2 AND client_id = $3
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages WHERE conversation_id = $1 AND sender_id = $2 AND client_id = $3
 `
 
 type GetMessageByClientIDParams struct {
@@ -294,6 +312,7 @@ func (q *Queries) GetMessageByClientID(ctx context.Context, arg GetMessageByClie
 		&i.Body,
 		&i.ClientID,
 		&i.CreatedAt,
+		&i.ContactFlag,
 	)
 	return i, err
 }
@@ -388,10 +407,10 @@ func (q *Queries) HandoversToRemind(ctx context.Context, before time.Time) ([]Ha
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO messages (conversation_id, sender_id, kind, body, client_id)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO messages (conversation_id, sender_id, kind, body, client_id, contact_flag)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (conversation_id, sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
-RETURNING id, conversation_id, sender_id, kind, body, client_id, created_at
+RETURNING id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag
 `
 
 type InsertMessageParams struct {
@@ -400,6 +419,7 @@ type InsertMessageParams struct {
 	Kind           string     `json:"kind"`
 	Body           string     `json:"body"`
 	ClientID       *uuid.UUID `json:"client_id"`
+	ContactFlag    *string    `json:"contact_flag"`
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (Message, error) {
@@ -409,6 +429,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		arg.Kind,
 		arg.Body,
 		arg.ClientID,
+		arg.ContactFlag,
 	)
 	var i Message
 	err := row.Scan(
@@ -419,12 +440,13 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		&i.Body,
 		&i.ClientID,
 		&i.CreatedAt,
+		&i.ContactFlag,
 	)
 	return i, err
 }
 
 const lastMessages = `-- name: LastMessages :many
-SELECT DISTINCT ON (conversation_id) id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages
+SELECT DISTINCT ON (conversation_id) id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages
 WHERE conversation_id = ANY($1::uuid[])
 ORDER BY conversation_id, id DESC
 `
@@ -446,6 +468,7 @@ func (q *Queries) LastMessages(ctx context.Context, ids []uuid.UUID) ([]Message,
 			&i.Body,
 			&i.ClientID,
 			&i.CreatedAt,
+			&i.ContactFlag,
 		); err != nil {
 			return nil, err
 		}
@@ -458,7 +481,7 @@ func (q *Queries) LastMessages(ctx context.Context, ids []uuid.UUID) ([]Message,
 }
 
 const listAllMessages = `-- name: ListAllMessages :many
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages WHERE conversation_id = $1 ORDER BY id LIMIT 500
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages WHERE conversation_id = $1 ORDER BY id LIMIT 500
 `
 
 func (q *Queries) ListAllMessages(ctx context.Context, conversationID uuid.UUID) ([]Message, error) {
@@ -478,6 +501,7 @@ func (q *Queries) ListAllMessages(ctx context.Context, conversationID uuid.UUID)
 			&i.Body,
 			&i.ClientID,
 			&i.CreatedAt,
+			&i.ContactFlag,
 		); err != nil {
 			return nil, err
 		}
@@ -551,7 +575,7 @@ type ListMessageReportsParams struct {
 type ListMessageReportsRow struct {
 	ID             uuid.UUID  `json:"id"`
 	MessageID      int64      `json:"message_id"`
-	ReporterID     uuid.UUID  `json:"reporter_id"`
+	ReporterID     *uuid.UUID `json:"reporter_id"`
 	Reason         string     `json:"reason"`
 	Note           *string    `json:"note"`
 	Status         string     `json:"status"`
@@ -601,7 +625,7 @@ func (q *Queries) ListMessageReports(ctx context.Context, arg ListMessageReports
 }
 
 const listMessagesAfter = `-- name: ListMessagesAfter :many
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages
 WHERE conversation_id = $1 AND id > $2::bigint
 ORDER BY id
 LIMIT $3
@@ -630,6 +654,7 @@ func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterPa
 			&i.Body,
 			&i.ClientID,
 			&i.CreatedAt,
+			&i.ContactFlag,
 		); err != nil {
 			return nil, err
 		}
@@ -642,7 +667,7 @@ func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterPa
 }
 
 const listMessagesBefore = `-- name: ListMessagesBefore :many
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages
 WHERE conversation_id = $1 AND ($2::bigint = 0 OR id < $2::bigint)
 ORDER BY id DESC
 LIMIT $3
@@ -672,6 +697,7 @@ func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBefore
 			&i.Body,
 			&i.ClientID,
 			&i.CreatedAt,
+			&i.ContactFlag,
 		); err != nil {
 			return nil, err
 		}
@@ -758,10 +784,10 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 }
 
 const messagesAround = `-- name: MessagesAround :many
-SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM (
-  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages m1 WHERE m1.conversation_id = $1 AND m1.id <= $2 ORDER BY m1.id DESC LIMIT 11)
+SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM (
+  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages m1 WHERE m1.conversation_id = $1 AND m1.id <= $2 ORDER BY m1.id DESC LIMIT 11)
   UNION ALL
-  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at FROM messages m2 WHERE m2.conversation_id = $1 AND m2.id > $2 ORDER BY m2.id LIMIT 5)
+  (SELECT id, conversation_id, sender_id, kind, body, client_id, created_at, contact_flag FROM messages m2 WHERE m2.conversation_id = $1 AND m2.id > $2 ORDER BY m2.id LIMIT 5)
 ) w ORDER BY id
 `
 
@@ -788,6 +814,7 @@ func (q *Queries) MessagesAround(ctx context.Context, arg MessagesAroundParams) 
 			&i.Body,
 			&i.ClientID,
 			&i.CreatedAt,
+			&i.ContactFlag,
 		); err != nil {
 			return nil, err
 		}

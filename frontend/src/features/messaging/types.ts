@@ -11,6 +11,8 @@ export type Message = {
   sender_role: ChatRole | null
   mine: boolean
   client_id?: string
+  /** Off-platform contact found in the text; both sides see a warning. */
+  contact_warning?: ContactKind
   created_at: string
   /** Client only: still sending / failed. */
   pending?: boolean
@@ -79,4 +81,21 @@ export function mergeMessages(current: Message[], incoming: Message[]): Message[
   }
   // Optimistic messages stay after every stored one, in the order sent.
   return [...map.values()].sort((a, b) => (local(a) ? 1 : 0) - (local(b) ? 1 : 0) || a.id - b.id)
+}
+
+export type ContactKind = 'telegram' | 'instagram' | 'whatsapp' | 'email' | 'link'
+
+// Mirrors backend contactguard.FindExternal: warns while typing (the server decides).
+const EXTERNAL: [ContactKind, RegExp][] = [
+  ['telegram', /\b(?:t\.me|telegram\.(?:me|dog)|tg:\/\/)\S*/i],
+  ['instagram', /\b(?:instagram\.com|instagr\.am|ig\.me)\/\S+/i],
+  ['whatsapp', /\b(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\/\S*/i],
+  ['email', /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i],
+  ['telegram', /(?:^|[\s(,;:])@[A-Za-z][A-Za-z0-9_.]{4,31}\b/],
+  ['link', /\b(?:https?:\/\/|www\.)\S+/i],
+]
+
+export function findExternalContact(text: string): ContactKind | null {
+  for (const [kind, re] of EXTERNAL) if (re.test(text)) return kind
+  return null
 }

@@ -1,8 +1,11 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listingKeys } from '@/features/listings/hooks'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import type {
   AdminUser,
+  Appeal,
+  AppealStatus,
+  StaffAppeal,
   AuditLog,
   Dashboard,
   ListingReportReason,
@@ -27,6 +30,7 @@ export const adminKeys = {
   messages: ['admin', 'message-reports'] as const,
   users: ['admin', 'users'] as const,
   audit: ['admin', 'audit'] as const,
+  appeals: ['admin', 'appeals'] as const,
 }
 
 const qs = (o: Record<string, string | number | undefined>) =>
@@ -70,6 +74,46 @@ export const useDismissListingReports = (id: string) =>
 /** A user's report about someone else's listing. */
 export const useReportListing = (id: string) =>
   useMutation({ mutationFn: (b: { reason: ListingReportReason; note: string }) => api.post<void>(`/api/v1/listings/${id}/report`, b) })
+
+// ------------------------------------------------------------ appeals
+
+/** The owner's latest appeal on their removed listing (404 → none yet). */
+export const useMyAppeal = (listingId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['appeal', listingId],
+    queryFn: () =>
+      api.get<Appeal>(`/api/v1/listings/${listingId}/appeal`).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }),
+    enabled,
+  })
+
+export function useSubmitAppeal(listingId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: { reason: string; evidence: string }) => api.post<Appeal>(`/api/v1/listings/${listingId}/appeal`, b),
+    onSuccess: (a) => qc.setQueryData(['appeal', listingId], a),
+  })
+}
+
+export const useStaffAppeals = (status: AppealStatus, page: number) =>
+  useQuery({
+    queryKey: [...adminKeys.appeals, status, page],
+    queryFn: () => api.get<Paged<StaffAppeal>>(`/api/v1/admin/appeals?${qs({ status, page })}`),
+    placeholderData: keepPreviousData,
+  })
+
+export function useResolveAppeal() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...b }: { id: string; outcome: 'accepted' | 'rejected'; note: string }) => api.post<StaffAppeal>(`/api/v1/admin/appeals/${id}/resolve`, b),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: adminKeys.all })
+      void qc.invalidateQueries({ queryKey: listingKeys.all })
+    },
+  })
+}
 
 // ------------------------------------------------------------ chat
 

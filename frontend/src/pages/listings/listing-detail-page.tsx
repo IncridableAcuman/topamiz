@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Gallery } from '@/components/listings/gallery'
 import { KindBadge } from '@/components/listings/kind-badge'
 import { ListingOwnerActions } from '@/components/listings/listing-actions'
+import { AppealPanel } from '@/components/listings/appeal-panel'
 import { ReportListing } from '@/components/listings/report-listing'
 import { StatusBadge } from '@/components/listings/status-badge'
 import { ListingMatches, SimilarListings } from '@/components/matching/listing-matches'
@@ -76,6 +77,7 @@ function ListingView({ listing }: { listing: Listing }) {
             <p className="font-medium">{t('admin.removedOwnerTitle', { reason: t(`admin.reason_${listing.removed_reason}`) })}</p>
             {listing.removed_note && <p className="mt-1 text-muted-foreground">{listing.removed_note}</p>}
             <p className="mt-1 text-xs text-muted-foreground">{t('admin.removedOwnerHint')}</p>
+            <AppealPanel listing={listing} />
           </div>
         </div>
       ) : (

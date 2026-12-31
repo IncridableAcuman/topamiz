@@ -6,7 +6,7 @@ export type ReportStatus = 'open' | 'actioned' | 'dismissed'
 
 export type Dashboard = {
   users: { total: number; new_7d: number; suspended: number; blocked: number; staff: number }
-  listings: { active_lost: number; active_found: number; returned: number; removed: number; new_7d: number; reported: number }
+  listings: { active_lost: number; active_found: number; returned: number; removed: number; new_7d: number; reported: number; open_appeals: number }
   claims: { open_claims: number; approved: number; flagged: number; open_disputes: number }
   payments: { paid: number; paid_amount: number; commission: number; pending_payout: number; refund_requested: number }
   messaging: { conversations: number; messages_7d: number; open_reports: number; handovers_completed: number; handovers_stalled: number }
@@ -22,7 +22,8 @@ export type MatchQuality = {
 
 export type ListingReport = {
   id: string
-  reporter_id: string
+  /** null: an automatic flag (prohibited-item words). */
+  reporter_id: string | null
   reason: ListingReportReason
   note: string | null
   status: ReportStatus
@@ -30,7 +31,29 @@ export type ListingReport = {
   reviewed_at: string | null
 }
 
-export type ReportedListing = { listing: Listing; reports: number; reasons: ListingReportReason[]; first_at: string; last_at: string }
+export type ReportedListing = {
+  listing: Listing
+  reports: number
+  reasons: ListingReportReason[]
+  first_at: string
+  last_at: string
+  /** Orders the queue (scam/prohibited weigh most); never hides a listing by itself. */
+  priority: number
+  auto_flagged: boolean
+}
+
+export type AppealStatus = 'open' | 'accepted' | 'rejected'
+export type Appeal = {
+  id: string
+  listing_id: string
+  reason: string
+  evidence: string
+  status: AppealStatus
+  resolution: string | null
+  created_at: string
+  reviewed_at: string | null
+}
+export type StaffAppeal = Appeal & { listing: Listing }
 export type StaffListing = { listing: Listing; reports: ListingReport[] }
 
 export type StaffMessage = {
@@ -42,14 +65,15 @@ export type StaffMessage = {
   created_at: string
 }
 
-export type MessageReportReason = 'spam' | 'abuse' | 'scam' | 'off_platform' | 'other'
+export type MessageReportReason = 'spam' | 'abuse' | 'scam' | 'off_platform' | 'other' | 'contact_detected'
 
 export type MessageReport = {
   id: string
   reason: MessageReportReason
   note: string | null
   status: ReportStatus
-  reporter_id: string
+  /** null: an automatic flag (off-platform contact in the text). */
+  reporter_id: string | null
   conversation_id: string
   message: StaffMessage
   created_at: string

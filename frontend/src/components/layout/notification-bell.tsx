@@ -39,7 +39,14 @@ type ClaimKind = keyof typeof CLAIM_TEXT
 const CLAIM_TEXT_BY: Record<string, (typeof CLAIM_TEXT)[ClaimKind] | undefined> = CLAIM_TEXT
 
 type ListingData = { listing_id: string; listing_title: string; reason?: string }
-const isListing = (n: AppNotification): n is AppNotification & { data: ListingData } => n.kind === 'listing.removed' || n.kind === 'listing.restored'
+type ListingKind = 'listing.removed' | 'listing.restored' | 'listing.appeal_resolved'
+const LISTING_TEXT = {
+  'listing.removed': 'notifications.listingRemoved',
+  'listing.restored': 'notifications.listingRestored',
+  'listing.appeal_resolved': 'notifications.appealResolved',
+} as const satisfies Record<ListingKind, string>
+const APPEAL_OUTCOME = { accepted: 'appeal.status_accepted', rejected: 'appeal.status_rejected' } as const
+const isListing = (n: AppNotification): n is AppNotification & { data: ListingData & { outcome?: string } } => n.kind in LISTING_TEXT
 
 const isMatch = (n: AppNotification): n is AppNotification & { data: MatchNotificationData } => n.kind === 'match.new'
 
@@ -104,7 +111,7 @@ export function NotificationBell() {
                       : isMessage(n)
                         ? t('notifications.messageNew', { listing: n.data.listing_title })
                         : isListing(n)
-                        ? t(n.kind === 'listing.removed' ? 'notifications.listingRemoved' : 'notifications.listingRestored', { listing: n.data.listing_title })
+                        ? t(LISTING_TEXT[n.kind as ListingKind], { listing: n.data.listing_title, outcome: n.data.outcome === 'accepted' || n.data.outcome === 'rejected' ? t(APPEAL_OUTCOME[n.data.outcome]) : '' })
                         : isClaim(n) && CLAIM_TEXT_BY[n.kind]
                         ? t(CLAIM_TEXT_BY[n.kind]!, { listing: n.data.listing_title, amount: n.data.amount != null ? formatUZS(n.data.amount) : '' })
                         : t('notifications.generic')}

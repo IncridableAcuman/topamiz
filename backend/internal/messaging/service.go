@@ -19,6 +19,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/listings"
 	"github.com/topamiz/topamiz/backend/internal/platform/audit"
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
+	"github.com/topamiz/topamiz/backend/internal/platform/contactguard"
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
@@ -269,6 +270,12 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, id uuid.UUID, body
 	if err := v.Err(); err != nil {
 		return MessageView{}, false, err
 	}
+	// Links, handles and emails are delivered, but both people see a warning
+	// and moderators get the message in their queue (never blocked).
+	var flag *string
+	if k := contactguard.FindExternal(body); k != "" {
+		flag = &k
+	}
 	if clientID != nil {
 		m, err := s.q.GetMessageByClientID(ctx, sqlc.GetMessageByClientIDParams{ConversationID: c.ID, SenderID: &p.UserID, ClientID: clientID})
 		if err == nil {
@@ -299,7 +306,7 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, id uuid.UUID, body
 		if err != nil {
 			return err
 		}
-		m, err = q.InsertMessage(ctx, sqlc.InsertMessageParams{ConversationID: c.ID, SenderID: &p.UserID, Kind: KindText, Body: body, ClientID: clientID})
+		m, err = q.InsertMessage(ctx, sqlc.InsertMessageParams{ConversationID: c.ID, SenderID: &p.UserID, Kind: KindText, Body: body, ClientID: clientID, ContactFlag: flag})
 		if errors.Is(err, pgx.ErrNoRows) { // a concurrent retry stored it first
 			created = false
 			m, err = q.GetMessageByClientID(ctx, sqlc.GetMessageByClientIDParams{ConversationID: c.ID, SenderID: &p.UserID, ClientID: clientID})
@@ -310,6 +317,11 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, id uuid.UUID, body
 		}
 		if err := s.posted(ctx, q, c, m); err != nil {
 			return err
+		}
+		if flag != nil {
+			if err := q.FlagMessage(ctx, sqlc.FlagMessageParams{MessageID: m.ID, Note: optional("auto: " + *flag)}); err != nil {
+				return err
+			}
 		}
 		// The sender has seen their own message.
 		if _, err := q.MarkConversationRead(ctx, sqlc.MarkConversationReadParams{UserID: p.UserID, MessageID: m.ID, ID: c.ID}); err != nil {
@@ -429,7 +441,7 @@ func (s *Service) Report(ctx context.Context, p auth.Principal, messageID int64,
 		return ErrOwnMessage
 	}
 	return database.WithTx(ctx, s.Pool, func(q *sqlc.Queries) error {
-		n, err := q.CreateMessageReport(ctx, sqlc.CreateMessageReportParams{MessageID: m.ID, ReporterID: p.UserID, Reason: reason, Note: optional(note)})
+		n, err := q.CreateMessageReport(ctx, sqlc.CreateMessageReportParams{MessageID: m.ID, ReporterID: &p.UserID, Reason: reason, Note: optional(note)})
 		if err != nil || n == 0 {
 			return err
 		}

@@ -145,6 +145,21 @@ type Listing struct {
 	RemovedNote       *string    `json:"removed_note"`
 	RemovedAt         *time.Time `json:"removed_at"`
 	PrivateDetailsEnc []byte     `json:"private_details_enc"`
+	RemovedBy         *uuid.UUID `json:"removed_by"`
+}
+
+type ListingAppeal struct {
+	ID         uuid.UUID  `json:"id"`
+	ListingID  uuid.UUID  `json:"listing_id"`
+	OwnerID    uuid.UUID  `json:"owner_id"`
+	RemovedAt  time.Time  `json:"removed_at"`
+	Reason     string     `json:"reason"`
+	Evidence   string     `json:"evidence"`
+	Status     string     `json:"status"`
+	Resolution *string    `json:"resolution"`
+	ReviewedBy *uuid.UUID `json:"reviewed_by"`
+	ReviewedAt *time.Time `json:"reviewed_at"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 type ListingImage struct {
@@ -168,7 +183,7 @@ type ListingQuestion struct {
 type ListingReport struct {
 	ID         uuid.UUID  `json:"id"`
 	ListingID  uuid.UUID  `json:"listing_id"`
-	ReporterID uuid.UUID  `json:"reporter_id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
 	Reason     string     `json:"reason"`
 	Note       *string    `json:"note"`
 	Status     string     `json:"status"`
@@ -216,12 +231,13 @@ type Message struct {
 	Body           string     `json:"body"`
 	ClientID       *uuid.UUID `json:"client_id"`
 	CreatedAt      time.Time  `json:"created_at"`
+	ContactFlag    *string    `json:"contact_flag"`
 }
 
 type MessageReport struct {
 	ID         uuid.UUID  `json:"id"`
 	MessageID  int64      `json:"message_id"`
-	ReporterID uuid.UUID  `json:"reporter_id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
 	Reason     string     `json:"reason"`
 	Note       *string    `json:"note"`
 	Status     string     `json:"status"`

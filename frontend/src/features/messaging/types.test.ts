@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Message, mergeMessages, normalizeCode, spacedCode } from './types'
+import { type Message, findExternalContact, mergeMessages, normalizeCode, spacedCode } from './types'
 
 const msg = (id: number, extra: Partial<Message> = {}): Message => ({
   id,
@@ -39,5 +39,18 @@ describe('handover code helpers', () => {
   it('spaces a full code', () => {
     expect(spacedCode('123456')).toBe('123 456')
     expect(spacedCode('12')).toBe('12')
+  })
+})
+
+describe('findExternalContact', () => {
+  it('flags links, handles and emails but not ordinary text', () => {
+    expect(findExternalContact('telegramdan yozing t.me/alijon_uz')).toBe('telegram')
+    expect(findExternalContact('menga @alijon_uz ga yozing')).toBe('telegram')
+    expect(findExternalContact('instagram.com/ali.valiyev')).toBe('instagram')
+    expect(findExternalContact('wa.me/998901234567')).toBe('whatsapp')
+    expect(findExternalContact('ali.valiyev@gmail.com')).toBe('email')
+    expect(findExternalContact('https://example.com/photo.jpg')).toBe('link')
+    expect(findExternalContact('Ertaga soat 15:00 da metro yonida uchrashamiz')).toBeNull()
+    expect(findExternalContact('Orqasida @ belgisi bor')).toBeNull()
   })
 })

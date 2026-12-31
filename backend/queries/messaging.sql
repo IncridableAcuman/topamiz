@@ -34,8 +34,8 @@ WHERE c.id = @id
 RETURNING c.*;
 
 -- name: InsertMessage :one
-INSERT INTO messages (conversation_id, sender_id, kind, body, client_id)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO messages (conversation_id, sender_id, kind, body, client_id, contact_flag)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (conversation_id, sender_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -88,6 +88,12 @@ JOIN messages m ON m.conversation_id = c.id
  AND m.id > CASE WHEN c.owner_id = @user_id THEN c.owner_read_id ELSE c.finder_read_id END
  AND m.kind = 'text' AND m.sender_id IS DISTINCT FROM @user_id
 WHERE c.id = @id;
+
+-- name: FlagMessage :exec
+-- An automatic flag (no reporter) for the moderation queue.
+INSERT INTO message_reports (message_id, reporter_id, reason, note)
+VALUES (@message_id, NULL, 'contact_detected', @note)
+ON CONFLICT (message_id) WHERE reporter_id IS NULL DO NOTHING;
 
 -- name: CreateMessageReport :execrows
 INSERT INTO message_reports (message_id, reporter_id, reason, note)

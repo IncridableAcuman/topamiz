@@ -48,7 +48,7 @@ type StaffReport struct {
 	Reason         string       `json:"reason"`
 	Note           *string      `json:"note"`
 	Status         string       `json:"status"`
-	ReporterID     uuid.UUID    `json:"reporter_id"`
+	ReporterID     *uuid.UUID   `json:"reporter_id"` // null: automatic flag
 	ConversationID uuid.UUID    `json:"conversation_id"`
 	Message        StaffMessage `json:"message"`
 	CreatedAt      time.Time    `json:"created_at"`

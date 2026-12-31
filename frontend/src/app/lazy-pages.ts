@@ -30,6 +30,8 @@ export const ConversationPage = lazy(() => import('@/pages/messages/conversation
 export const AdminLayout = lazy(() => import('@/components/admin/admin-layout').then((m) => ({ default: m.AdminLayout })))
 export const AdminDashboardPage = lazy(() => import('@/pages/admin/dashboard-page').then((m) => ({ default: m.AdminDashboardPage })))
 export const AdminReportsPage = lazy(() => import('@/pages/admin/reports-page').then((m) => ({ default: m.AdminReportsPage })))
+export const AdminAppealsPage = lazy(() => import('@/pages/admin/appeals-page').then((m) => ({ default: m.AdminAppealsPage })))
+export const InfoPage = lazy(() => import('@/pages/info-page').then((m) => ({ default: m.InfoPage })))
 export const AdminListingReportPage = lazy(() => import('@/pages/admin/listing-report-page').then((m) => ({ default: m.AdminListingReportPage })))
 export const AdminMessageReportPage = lazy(() => import('@/pages/admin/message-report-page').then((m) => ({ default: m.AdminMessageReportPage })))
 export const AdminUsersPage = lazy(() => import('@/pages/admin/users-page').then((m) => ({ default: m.AdminUsersPage })))

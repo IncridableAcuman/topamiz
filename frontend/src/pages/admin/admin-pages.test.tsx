@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { precision } from '@/features/admin/types'
@@ -9,7 +9,7 @@ const as = (role: string) => ({ 'POST /api/v1/auth/refresh': () => json(200, aut
 
 const dashboard = {
   users: { total: 120, new_7d: 9, suspended: 1, blocked: 2, staff: 3 },
-  listings: { active_lost: 40, active_found: 31, returned: 12, removed: 4, new_7d: 15, reported: 2 },
+  listings: { active_lost: 40, active_found: 31, returned: 12, removed: 4, new_7d: 15, reported: 2, open_appeals: 1 },
   claims: { open_claims: 7, approved: 20, flagged: 1, open_disputes: 3 },
   payments: { paid: 5, paid_amount: 25_000_000, commission: 2_500_000, pending_payout: 4_500_000, refund_requested: 0 },
   messaging: { conversations: 18, messages_7d: 210, open_reports: 1, handovers_completed: 9, handovers_stalled: 0 },
@@ -47,7 +47,8 @@ describe('Admin panel', () => {
     }
     const api = mockApi({
       ...as('moderator'),
-      'GET /api/v1/admin/listings/reported': () => json(200, { items: [{ listing, reports: 1, reasons: ['scam'], first_at: '2026-12-31T10:00:00Z', last_at: '2026-12-31T10:00:00Z' }], page: 1, has_more: false }),
+      'GET /api/v1/admin/listings/reported': () =>
+        json(200, { items: [{ listing, reports: 1, reasons: ['scam'], first_at: '2026-12-31T10:00:00Z', last_at: '2026-12-31T10:00:00Z', priority: 3, auto_flagged: false }], page: 1, has_more: false }),
       'GET /api/v1/admin/listings/l1': () => json(200, state),
       'POST /api/v1/admin/listings/l1/remove': () => {
         state = { listing: { ...listing, status: 'removed', removed_reason: 'scam' } as typeof listing, reports: state.reports.map((r) => ({ ...r, status: 'actioned' })) }
@@ -86,6 +87,34 @@ describe('Admin panel', () => {
     await user.click(save)
     await waitFor(() => expect(api.count('PATCH /api/v1/admin/users/u9/status')).toBe(1))
     expect(api.calls.find((c) => c.key === 'PATCH /api/v1/admin/users/u9/status')!.body).toEqual({ status: 'suspended', reason: 'Spam e’lonlar' })
+  })
+})
+
+describe('Appeals', () => {
+  it('a moderator accepts an owner’s appeal; rejecting needs a note', async () => {
+    const listing = makeListing({ id: 'l9', title: 'Olib tashlangan hamyon', status: 'removed', removed_reason: 'fake' } as never)
+    const appeal = { id: 'a1', listing_id: 'l9', reason: 'Bu haqiqiy e’lon, chekni ko‘rsata olaman', evidence: 'Chek 00123', status: 'open', resolution: null, created_at: '2026-12-31T10:00:00Z', reviewed_at: null }
+    let resolved: unknown = null
+    mockApi({
+      ...as('moderator'),
+      'GET /api/v1/admin/appeals': () => json(200, { items: resolved ? [] : [{ ...appeal, listing }], page: 1, has_more: false }),
+      'POST /api/v1/admin/appeals/a1/resolve': ({ body }) => {
+        resolved = body
+        return json(200, { ...appeal, status: 'accepted', listing: { ...listing, status: 'active' } })
+      },
+    })
+    const user = userEvent.setup()
+    renderApp('/admin/appeals')
+    expect(await screen.findByText('Bu haqiqiy e’lon, chekni ko‘rsata olaman')).toBeInTheDocument()
+    expect(screen.getByText(/Chek 00123/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rad etish' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: 'Rad etish' })).toBeDisabled()
+    await user.click(within(dialog).getByRole('button', { name: 'Bekor qilish' }))
+    await user.click(screen.getByRole('button', { name: 'Qabul qilish' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Qabul qilish' }))
+    await waitFor(() => expect(resolved).toEqual({ outcome: 'accepted', note: '' }))
+    expect(await screen.findByText('E’tiroz yo‘q')).toBeInTheDocument()
   })
 })
 

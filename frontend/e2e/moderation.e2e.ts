@@ -24,8 +24,8 @@ async function registerVerified(page: Page, request: APIRequestContext, email: s
   await expect(page.getByRole('heading', { name: 'Email tasdiqlandi' })).toBeVisible()
 }
 
-test('report → moderator removes with a reason → owner sees it, public does not', async ({ browser, request }) => {
-  test.setTimeout(90_000)
+test('report → moderator removes with a reason → owner sees it → appeal → another moderator restores', async ({ browser, request }) => {
+  test.setTimeout(150_000)
   const owner = await browser.newPage({ locale: 'uz-UZ' })
   const visitor = await browser.newPage({ locale: 'uz-UZ' })
   const mod = await browser.newPage({ locale: 'uz-UZ' })
@@ -76,6 +76,35 @@ test('report → moderator removes with a reason → owner sees it, public does 
   await owner.reload()
   await expect(owner.getByText(/moderatorlar tomonidan olib tashlandi\. Sabab: Firibgarlik/)).toBeVisible()
   await expect(owner.getByText('Oldindan to‘lov so‘rash taqiqlangan')).toBeVisible()
+
+  // The owner appeals; the moderator who removed it cannot decide, a second one accepts.
+  await owner.getByRole('button', { name: 'E’tiroz bildirish' }).click()
+  const appeal = owner.getByRole('alertdialog')
+  await expect(appeal.getByRole('button', { name: 'Yuborish' })).toBeDisabled()
+  await appeal.getByLabel('Sabab').fill('Bu mening haqiqiy e’lonim, matnni noto‘g‘ri yozib qo‘yganman.')
+  await appeal.getByLabel('Dalil (ixtiyoriy)').fill(`Telefon qutisi va cheki bor ${run}`)
+  await appeal.getByRole('button', { name: 'Yuborish' }).click()
+  await expect(owner.getByText('E’tirozingiz ko‘rib chiqilmoqda')).toBeVisible()
+
+  await mod.goto('/admin/appeals')
+  const card = mod.getByRole('listitem').filter({ hasText: `Telefon qutisi va cheki bor ${run}` })
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: 'Qabul qilish' }).click()
+  await mod.getByRole('alertdialog').getByRole('button', { name: 'Qabul qilish' }).click()
+  await expect(mod.getByText(/olib tashlagan moderator emas, boshqasi ko.rib chiqadi/)).toBeVisible()
+  await mod.getByRole('alertdialog').getByRole('button', { name: 'Bekor qilish' }).click()
+
+  const mod2 = await browser.newPage({ locale: 'uz-UZ' })
+  const mod2Email = `e2e-mod2-${run}@topamiz.uz`
+  await registerVerified(mod2, request, mod2Email, 'Moderator Ikki')
+  execFileSync('make', ['-C', '..', 'admin', `EMAIL=${mod2Email}`, 'ROLE=moderator'], { stdio: 'ignore' })
+  await mod2.goto('/admin/appeals')
+  await mod2.getByRole('listitem').filter({ hasText: `Telefon qutisi va cheki bor ${run}` }).getByRole('button', { name: 'Qabul qilish' }).click()
+  await mod2.getByRole('alertdialog').getByLabel('Egasi uchun izoh').fill('Tekshirildi, e’lon qaytarildi')
+  await mod2.getByRole('alertdialog').getByRole('button', { name: 'Qabul qilish' }).click()
+  await expect(mod2.getByText('Qaror saqlandi')).toBeVisible()
+  await visitor.goto(listingUrl)
+  await expect(visitor.getByRole('heading', { name: title })).toBeVisible()
 
   // Mobile width: the admin tabs scroll instead of overflowing the page.
   await mod.setViewportSize({ width: 375, height: 800 })

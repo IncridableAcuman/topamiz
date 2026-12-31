@@ -62,7 +62,7 @@ func (s *Service) Report(ctx context.Context, p auth.Principal, id uuid.UUID, re
 		return ErrOwnListing
 	}
 	return database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		n, err := q.CreateListingReport(ctx, sqlc.CreateListingReportParams{ListingID: id, ReporterID: p.UserID, Reason: reason, Note: optionalText(note)})
+		n, err := q.CreateListingReport(ctx, sqlc.CreateListingReportParams{ListingID: id, ReporterID: &p.UserID, Reason: reason, Note: optionalText(note)})
 		if err != nil || n == 0 {
 			return err
 		}
@@ -73,7 +73,7 @@ func (s *Service) Report(ctx context.Context, p auth.Principal, id uuid.UUID, re
 
 type ReportView struct {
 	ID         uuid.UUID  `json:"id"`
-	ReporterID uuid.UUID  `json:"reporter_id"`
+	ReporterID *uuid.UUID `json:"reporter_id"` // null: automatic flag
 	Reason     string     `json:"reason"`
 	Note       *string    `json:"note"`
 	Status     string     `json:"status"`
@@ -88,6 +88,10 @@ type QueueItem struct {
 	Reasons []string  `json:"reasons"`
 	FirstAt time.Time `json:"first_at"`
 	LastAt  time.Time `json:"last_at"`
+	// Priority orders the queue (scam/prohibited weigh most); it never
+	// hides a listing by itself. AutoFlagged: a system flag is among them.
+	Priority    int  `json:"priority"`
+	AutoFlagged bool `json:"auto_flagged"`
 }
 
 // StaffReported lists listings with reports in status (open by default),
@@ -123,7 +127,7 @@ func (s *Service) StaffReported(ctx context.Context, status string, page int) ([
 		if !ok {
 			continue // deleted by its owner meanwhile
 		}
-		out = append(out, QueueItem{Listing: l, Reports: int(r.Reports), Reasons: r.Reasons, FirstAt: r.FirstAt, LastAt: r.LastAt})
+		out = append(out, QueueItem{Listing: l, Reports: int(r.Reports), Reasons: r.Reasons, FirstAt: r.FirstAt, LastAt: r.LastAt, Priority: int(r.Priority), AutoFlagged: r.AutoFlagged})
 	}
 	return out, more, nil
 }
@@ -186,7 +190,7 @@ func (s *Service) Remove(ctx context.Context, p auth.Principal, id uuid.UUID, re
 		return StaffListing{}, err
 	}
 	err := database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		row, err := q.RemoveListing(ctx, sqlc.RemoveListingParams{ID: id, RemovedReason: &reason, RemovedNote: optionalText(note)})
+		row, err := q.RemoveListing(ctx, sqlc.RemoveListingParams{ID: id, RemovedReason: &reason, RemovedNote: optionalText(note), RemovedBy: &p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			if _, err := q.GetListing(ctx, id); errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
@@ -290,11 +294,17 @@ type Stats struct {
 	Removed     int `json:"removed"`
 	New7d       int `json:"new_7d"`
 	Reported    int `json:"reported"`
+	OpenAppeals int `json:"open_appeals"`
 }
 
 func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	r, err := s.q.ListingStats(ctx)
-	return Stats{ActiveLost: int(r.ActiveLost), ActiveFound: int(r.ActiveFound), Returned: int(r.Returned), Removed: int(r.Removed), New7d: int(r.New7d), Reported: int(r.Reported)}, err
+	if err != nil {
+		return Stats{}, err
+	}
+	appeals, err := s.q.CountOpenAppeals(ctx)
+	return Stats{ActiveLost: int(r.ActiveLost), ActiveFound: int(r.ActiveFound), Returned: int(r.Returned), Removed: int(r.Removed), New7d: int(r.New7d),
+		Reported: int(r.Reported), OpenAppeals: int(appeals)}, err
 }
 
 func validationFail(field string) error {

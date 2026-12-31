@@ -25,6 +25,7 @@ type Querier interface {
 	ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (uuid.UUID, error)
 	CountListingImages(ctx context.Context, listingID uuid.UUID) (int32, error)
 	CountListingQuestions(ctx context.Context, ids []uuid.UUID) ([]CountListingQuestionsRow, error)
+	CountOpenAppeals(ctx context.Context) (int32, error)
 	CountOpenClaimsOnListing(ctx context.Context, listingID uuid.UUID) (int32, error)
 	// Same filters as ListPublicListings, grouped for the map view.
 	CountPublicListingsByRegion(ctx context.Context, arg CountPublicListingsByRegionParams) ([]CountPublicListingsByRegionRow, error)
@@ -33,6 +34,7 @@ type Querier interface {
 	CountUnreadNotifications(ctx context.Context, userID uuid.UUID) (int32, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CreateAgreement(ctx context.Context, arg CreateAgreementParams) (RewardAgreement, error)
+	CreateAppeal(ctx context.Context, arg CreateAppealParams) (ListingAppeal, error)
 	CreateClaim(ctx context.Context, arg CreateClaimParams) (Claim, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) error
 	CreateDispute(ctx context.Context, arg CreateDisputeParams) (Dispute, error)
@@ -60,9 +62,15 @@ type Querier interface {
 	// Writes the ciphertext and empties the plaintext only if it did not change meanwhile.
 	EncryptListingPrivate(ctx context.Context, arg EncryptListingPrivateParams) (int64, error)
 	EnqueueMatch(ctx context.Context, listingID uuid.UUID) error
+	// An automatic flag (no reporter), e.g. prohibited-item words.
+	FlagListing(ctx context.Context, arg FlagListingParams) error
+	// An automatic flag (no reporter) for the moderation queue.
+	FlagMessage(ctx context.Context, arg FlagMessageParams) error
 	GetAgreement(ctx context.Context, id uuid.UUID) (RewardAgreement, error)
 	GetAgreementByClaim(ctx context.Context, claimID uuid.UUID) (RewardAgreement, error)
 	GetAgreementForUpdate(ctx context.Context, id uuid.UUID) (RewardAgreement, error)
+	GetAppeal(ctx context.Context, id uuid.UUID) (ListingAppeal, error)
+	GetAppealForUpdate(ctx context.Context, id uuid.UUID) (ListingAppeal, error)
 	GetClaim(ctx context.Context, id uuid.UUID) (Claim, error)
 	GetClaimForUpdate(ctx context.Context, id uuid.UUID) (Claim, error)
 	GetCommissionBps(ctx context.Context) (int32, error)
@@ -105,8 +113,10 @@ type Querier interface {
 	InsertRewardEvent(ctx context.Context, arg InsertRewardEventParams) error
 	InvalidateOneTimeTokens(ctx context.Context, arg InvalidateOneTimeTokensParams) error
 	LastMessages(ctx context.Context, ids []uuid.UUID) ([]Message, error)
+	LatestAppealForListing(ctx context.Context, listingID uuid.UUID) (ListingAppeal, error)
 	ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]Session, error)
 	ListAllMessages(ctx context.Context, conversationID uuid.UUID) ([]Message, error)
+	ListAppeals(ctx context.Context, arg ListAppealsParams) ([]ListingAppeal, error)
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]AuditLog, error)
 	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
 	ListCategories(ctx context.Context) ([]Category, error)
@@ -145,6 +155,8 @@ type Querier interface {
 	ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error)
 	ListRegions(ctx context.Context) ([]Region, error)
 	// Moderation queue: one row per listing with reports in the given status.
+	// Priority weighs what the reports allege (scam and prohibited items first);
+	// it orders the queue only: no number of reports hides a listing by itself.
 	ListReportedListings(ctx context.Context, arg ListReportedListingsParams) ([]ListReportedListingsRow, error)
 	ListReportsForListing(ctx context.Context, listingID uuid.UUID) ([]ListingReport, error)
 	ListRewardEvents(ctx context.Context, agreementID uuid.UUID) ([]RewardEvent, error)
@@ -180,6 +192,7 @@ type Querier interface {
 	// Reopens a closed listing or renews an expired one.
 	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
 	ResealListingPrivate(ctx context.Context, arg ResealListingPrivateParams) (int64, error)
+	ResolveAppeal(ctx context.Context, arg ResolveAppealParams) (ListingAppeal, error)
 	RestoreListing(ctx context.Context, id uuid.UUID) (Listing, error)
 	RetryMatch(ctx context.Context, arg RetryMatchParams) error
 	ReviewListingReports(ctx context.Context, arg ReviewListingReportsParams) (int64, error)

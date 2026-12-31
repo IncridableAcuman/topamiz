@@ -60,10 +60,14 @@ function ListingQueue({ status }: { status: ReportStatus }) {
       ) : (
         items.map((r) => (
           <Link key={r.listing.id} to={`/admin/listings/${r.listing.id}`} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 transition hover:shadow-sm">
-            <span className="rounded-full bg-destructive px-2.5 py-0.5 text-sm font-bold text-white tabular-nums">{r.reports}</span>
+            <span className="rounded-full bg-destructive px-2.5 py-0.5 text-sm font-bold text-white tabular-nums" title={t('admin.reportsCount', { count: r.reports })}>
+              {r.reports}
+            </span>
+            <PriorityBadge priority={r.priority} />
             <KindBadge kind={r.listing.kind} />
             <span className="min-w-0 flex-1 truncate font-medium">{r.listing.title}</span>
             <StatusBadge listing={r.listing} />
+            {r.auto_flagged && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{t('admin.autoFlag')}</span>}
             <span className="w-full text-xs text-muted-foreground sm:w-auto">
               {r.reasons.map((x) => t(`admin.reason_${x}`)).join(', ')} · {formatDateTime(new Date(r.last_at), language)}
             </span>
@@ -96,6 +100,7 @@ function MessageQueue({ status }: { status: ReportStatus }) {
           <Link key={r.id} to={`/admin/message-reports/${r.id}`} className="block rounded-xl border bg-card p-4 transition hover:shadow-sm">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">{t(`chat.reason_${r.reason}`)}</span>
+              {r.reporter_id === null && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-700 dark:text-amber-300">{t('admin.autoFlag')}</span>}
               <span className="text-muted-foreground">{formatDateTime(new Date(r.created_at), language)}</span>
             </div>
             <p className="mt-2 line-clamp-2 text-sm">«{r.message.body}»</p>
@@ -108,5 +113,24 @@ function MessageQueue({ status }: { status: ReportStatus }) {
         </Button>
       )}
     </div>
+  )
+}
+
+/** Queue order only: what the reports allege, weighted. Never hides a listing by itself. */
+function PriorityBadge({ priority }: { priority: number }) {
+  const { t } = useTranslation()
+  const level = priority >= 6 ? 'high' : priority >= 3 ? 'medium' : 'low'
+  return (
+    <span
+      className={
+        level === 'high'
+          ? 'rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-semibold text-destructive'
+          : level === 'medium'
+            ? 'rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300'
+            : 'rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'
+      }
+    >
+      {t(`admin.priority_${level}`)}
+    </span>
   )
 }

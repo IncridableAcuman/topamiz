@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, Flag, Gauge, Gavel, MessageSquareWarning } from 'lucide-react'
+import { AlertTriangle, Clock, Flag, Gauge, Gavel, MessageSquareWarning, Scale } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -30,6 +30,7 @@ export function AdminDashboardPage() {
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <QueueLink to="/admin/reports" icon={<Flag className="size-4" aria-hidden />} label={t('admin.queueListings')} count={d.listings.reported} />
             <QueueLink to="/admin/reports?tab=messages" icon={<MessageSquareWarning className="size-4" aria-hidden />} label={t('admin.queueMessages')} count={d.messaging.open_reports} />
+            <QueueLink to="/admin/appeals" icon={<Scale className="size-4" aria-hidden />} label={t('appeal.queueTitle')} count={d.listings.open_appeals} />
             <QueueLink to="/admin/disputes" icon={<Gavel className="size-4" aria-hidden />} label={t('admin.queueDisputes')} count={d.claims.open_disputes} />
             <QueueLink to="/admin/disputes" icon={<AlertTriangle className="size-4" aria-hidden />} label={t('admin.queueFlagged')} count={d.claims.flagged} />
           </div>

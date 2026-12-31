@@ -469,9 +469,14 @@ const en: Messages = {
     handoverReminder: '«{{listing}}»: the finder handed it over — please confirm you got it',
     listingRemoved: 'Moderators removed your listing «{{listing}}»',
     listingRestored: 'Your listing «{{listing}}» was restored',
+    appealResolved: 'Your appeal on «{{listing}}» was reviewed: {{outcome}}',
     generic: 'New notification',
   },
   chat: {
+    contactTyping: 'This message has a link, @username or email. It will be sent, but both of you will see a warning and moderators will check it. For your safety, keep talking here.',
+    contactWarningMine: 'Outside contact detected — moderators will check. There is no protection off the platform.',
+    contactWarningOther: 'Careful: this message has an off-platform contact. If you are asked for money or personal data, report it.',
+    reason_contact_detected: 'Outside contact (automatic)',
     you: 'You',
     closedTag: 'Closed',
     pageTitle: 'Messages',
@@ -738,6 +743,10 @@ const en: Messages = {
     tracking: 'Dispute status',
   },
   admin: {
+    autoFlag: 'Automatic flag',
+    priority_high: 'High priority',
+    priority_medium: 'Medium priority',
+    priority_low: 'Low priority',
     menu: 'Admin panel',
     sectionsLabel: 'Admin sections',
     navDashboard: 'Overview',
@@ -887,7 +896,7 @@ const en: Messages = {
     reportSend: 'Send',
     reportThanks: 'Thank you! Moderators will check it.',
     removedOwnerTitle: 'Moderators removed your listing. Reason: {{reason}}',
-    removedOwnerHint: 'Others can\'t see it. If you think this is a mistake, contact support.',
+    removedOwnerHint: 'Others can\'t see it. If you think this is a mistake, appeal — another moderator will review it.',
   },
   staff: {
     disputesTitle: 'Disputes',
@@ -1246,6 +1255,130 @@ const en: Messages = {
   device: {
     browser: 'Browser',
     unknown: 'Unknown device',
+  },
+  appeal: {
+    open: 'Appeal',
+    title: 'Appeal the removal',
+    lead: 'Explain why the listing should come back. The appeal is reviewed by a moderator other than the one who removed it. One appeal per removal.',
+    reason: 'Reason',
+    reasonHint: 'At least {{min}} characters. Do not include phone or card numbers.',
+    evidence: 'Evidence (optional)',
+    evidenceHint: 'For example: receipt number, a description of the item, details of what happened.',
+    send: 'Send',
+    sent: 'Appeal sent. You will be notified of the decision.',
+    status_open: 'Your appeal is being reviewed',
+    status_accepted: 'Appeal accepted — the listing is restored',
+    status_rejected: 'Appeal rejected',
+    queueTitle: 'Appeals',
+    queueLead: 'Owners contesting removals. The moderator who removed a listing cannot decide its appeal; every decision is audited and the owner is notified.',
+    queueEmpty: 'No appeals',
+    tab_open: 'Open',
+    tab_accepted: 'Accepted',
+    tab_rejected: 'Rejected',
+    accept: 'Accept',
+    reject: 'Reject',
+    acceptTitle: 'Accept the appeal',
+    acceptLead: 'The listing is restored and matching runs again. The owner is notified.',
+    rejectTitle: 'Reject the appeal',
+    rejectLead: 'The listing stays removed. The owner sees the reason.',
+    note: 'Note for the owner',
+    noteHint: 'At least 10 characters when rejecting. The owner sees this text.',
+    resolved: 'Decision saved',
+  },
+  info: {
+    draft: 'Draft: this text has not been reviewed by a lawyer for compliance with the laws of Uzbekistan (including the Law on Personal Data).',
+    prohibitedTitle: 'Prohibited listings',
+    prohibitedLead: 'Moderators remove such listings. Documents and pets are not prohibited — returning them is what the platform is for. The number of reports never hides a listing by itself: a moderator reviews each one.',
+    prohibited: {
+      weapons: {
+        title: 'Weapons and ammunition',
+        text: 'Firearms, bladed weapons, ammunition, explosives. Hand found weapons to the police.',
+      },
+      drugs: {
+        title: 'Drugs and controlled substances',
+        text: 'Narcotics, psychotropic substances and prescription medicines.',
+      },
+      sale: {
+        title: 'Sales and advertising',
+        text: 'TOPAMIZ is not a marketplace: selling goods or services and advertising are not allowed.',
+      },
+      stolen: {
+        title: 'Ransom for returns',
+        text: 'Holding an item "as collateral" or demanding money off the platform.',
+      },
+      personal_data: {
+        title: 'Personal data',
+        text: 'Document numbers, phones, addresses or other people\'s data in public text.',
+      },
+      adult: {
+        title: 'Adult content',
+        text: 'Sexual or obscene content.',
+      },
+      hate: {
+        title: 'Threats and abuse',
+        text: 'Threats, discrimination, harassment.',
+      },
+      counterfeit: {
+        title: 'Counterfeits',
+        text: 'Counterfeit money, documents or goods.',
+      },
+    },
+    terms: {
+      title: 'Terms of use',
+      lead: 'TOPAMIZ helps return lost items to their owners safely. By using the platform you agree to these rules.',
+      sections: [
+        {
+          title: 'Basic rules',
+          items: ['Post only items that were really lost or found.', 'Do not put phone numbers, card numbers or outside contacts in public text — talk through the platform chat.', 'Answer ownership questions truthfully.', 'Rewards are optional; both sides agree on the amount.'],
+        },
+        {
+          title: 'Moderation',
+          items: ['Listings that break the rules are removed; the owner sees why and may appeal once.', 'Outside links and emails in chat are not blocked, but are sent to moderators with a warning.', 'Fraud or threats can get an account suspended or blocked.'],
+        },
+      ],
+    },
+    privacy: {
+      title: 'Privacy',
+      lead: 'What we collect and how we protect it.',
+      sections: [
+        {
+          title: 'What we store',
+          items: ['Account: name, email, optional phone (never shown to anyone).', 'Listings and photos (location metadata is stripped).', 'Ownership verification data (IMEI, hidden marks, answers) — encrypted, never public.', 'Chat messages — for disputes and safety checks.'],
+        },
+        {
+          title: 'Who sees it',
+          items: ['Other users see only your public profile, like "Ali V.".', 'Moderators see private data only while investigating a dispute; every opening is audited.'],
+        },
+        {
+          title: 'Your rights',
+          items: ['You can change your profile and sign out sessions.', 'Account deletion and retention periods are described in docs/security/DATA_RETENTION.md and await legal review.'],
+        },
+      ],
+    },
+    safety: {
+      title: 'Safe handover',
+      lead: 'Protect yourself when returning an item.',
+      sections: [
+        {
+          title: 'Meeting',
+          items: ['Meet in a busy, well-lit place (a metro station, a mall, near a police post).', 'Only the owner has the handover code: do not hand over the item until the finder enters it.', 'Both sides confirm the handover on the platform.'],
+        },
+        {
+          title: 'Signs of fraud',
+          items: ['Asking for money up front, a card number or an SMS code.', 'Insisting on moving to Telegram or another app.', 'Saying "it is mine" without answering ownership questions.', 'In doubt — report the message or listing.'],
+        },
+      ],
+    },
+    contact: {
+      title: 'Contact',
+      lead: 'If something goes wrong, the platform\'s tools are the fastest way.',
+      sections: [
+        {
+          title: 'How to reach us',
+          items: ['About a listing or chat message: the "Report" button.', 'About a claim decision: open a dispute on the claim page.', 'If your listing was removed: "Appeal" on the listing page.'],
+        },
+      ],
+    },
   },
 }
 

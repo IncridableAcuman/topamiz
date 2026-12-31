@@ -25,10 +25,13 @@ type MessageView struct {
 	Kind           string    `json:"kind"`
 	Body           string    `json:"body"`
 	// SenderRole is "owner" or "finder"; null for system messages.
-	SenderRole *string   `json:"sender_role"`
-	Mine       bool      `json:"mine"`
-	ClientID   *string   `json:"client_id,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
+	SenderRole *string `json:"sender_role"`
+	Mine       bool    `json:"mine"`
+	ClientID   *string `json:"client_id,omitempty"`
+	// ContactWarning names an off-platform contact found in the text
+	// (telegram, instagram, whatsapp, email, link); both sides see it.
+	ContactWarning *string   `json:"contact_warning,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // ConversationView is one participant's view. Contact details are never
@@ -59,7 +62,7 @@ type MessagePage struct {
 }
 
 func messageView(m sqlc.Message, c sqlc.Conversation, viewer uuid.UUID) MessageView {
-	v := MessageView{ID: m.ID, ConversationID: m.ConversationID, Kind: m.Kind, Body: m.Body, CreatedAt: m.CreatedAt}
+	v := MessageView{ID: m.ID, ConversationID: m.ConversationID, Kind: m.Kind, Body: m.Body, ContactWarning: m.ContactFlag, CreatedAt: m.CreatedAt}
 	if m.SenderID != nil {
 		if r := roleIn(c, *m.SenderID); r != "" {
 			v.SenderRole = &r

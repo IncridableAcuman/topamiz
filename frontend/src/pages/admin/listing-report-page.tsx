@@ -76,6 +76,7 @@ export function AdminListingReportPage() {
           <li key={r.id} className="rounded-xl border bg-card p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{t(`admin.reason_${r.reason}`)}</span>
+              {r.reporter_id === null && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{t('admin.autoFlag')}</span>}
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{t(`admin.report${r.status[0].toUpperCase()}${r.status.slice(1)}` as 'admin.reportOpen')}</span>
               <span className="ml-auto text-xs text-muted-foreground">{formatDateTime(new Date(r.created_at), language)}</span>
             </div>
