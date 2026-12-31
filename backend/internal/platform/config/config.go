@@ -40,6 +40,8 @@ type Config struct {
 	DataKey []byte
 	// Claims tuning.
 	Claims ClaimsConfig
+	// RateLimitMultiplier scales every per-IP budget (E2E runs only; must be 1 in production).
+	RateLimitMultiplier int
 	// AppBaseURL is the public web app URL used in email links.
 	AppBaseURL string
 	// TrustProxy enables X-Forwarded-For / X-Real-IP handling. Enable only
@@ -180,6 +182,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			MinScore:   l.int("MATCH_MIN_SCORE", 50),
 			EmailScore: l.int("MATCH_EMAIL_SCORE", 70),
 		},
+		RateLimitMultiplier: l.int("RATE_LIMIT_MULTIPLIER", 1),
 		Claims: ClaimsConfig{
 			ReviewTTL: l.dur("CLAIM_REVIEW_TTL", 14*24*time.Hour),
 			AnswerTTL: l.dur("CLAIM_ANSWER_TTL", 7*24*time.Hour),
@@ -222,7 +225,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		l.errs = append(l.errs, fmt.Errorf("APP_ENV: unsupported value %q", cfg.Env))
 	}
+	if cfg.RateLimitMultiplier < 1 || cfg.RateLimitMultiplier > 1000 {
+		l.errs = append(l.errs, errors.New("RATE_LIMIT_MULTIPLIER: between 1 and 1000"))
+	}
 	if cfg.Env == EnvProduction {
+		if cfg.RateLimitMultiplier != 1 {
+			l.errs = append(l.errs, errors.New("RATE_LIMIT_MULTIPLIER: must be 1 in production"))
+		}
 		if !cfg.Auth.CookieSecure {
 			l.errs = append(l.errs, errors.New("COOKIE_SECURE: must be true in production"))
 		}

@@ -105,3 +105,28 @@ func (s *MemoryStore) Reset(_ context.Context, key string) error {
 	delete(s.m, key)
 	return nil
 }
+
+// Scaled multiplies every budget by m by counting m hits as one. It exists
+// for end-to-end test runs, which register many accounts from one IP;
+// configuration refuses m > 1 in production.
+func Scaled(s Store, m int64) Store {
+	if m <= 1 {
+		return s
+	}
+	return scaled{s, m}
+}
+
+type scaled struct {
+	Store
+	m int64
+}
+
+func (s scaled) Hit(ctx context.Context, key string, window time.Duration) (int64, time.Duration, error) {
+	n, ttl, err := s.Store.Hit(ctx, key, window)
+	return (n + s.m - 1) / s.m, ttl, err
+}
+
+func (s scaled) Count(ctx context.Context, key string) (int64, time.Duration, error) {
+	n, ttl, err := s.Store.Count(ctx, key)
+	return (n + s.m - 1) / s.m, ttl, err
+}

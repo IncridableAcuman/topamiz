@@ -127,3 +127,19 @@ func TestDataEncryptionKey(t *testing.T) {
 		t.Fatalf("production without key: %v", err)
 	}
 }
+
+func TestRateLimitMultiplier(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "REDIS_URL": "redis://x"}
+	cfg, err := Load(env(base))
+	if err != nil || cfg.RateLimitMultiplier != 1 {
+		t.Fatalf("default: %v %d", err, cfg.RateLimitMultiplier)
+	}
+	base["RATE_LIMIT_MULTIPLIER"] = "50"
+	if cfg, err = Load(env(base)); err != nil || cfg.RateLimitMultiplier != 50 {
+		t.Fatalf("dev override: %v", err)
+	}
+	base["APP_ENV"] = "production"
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "RATE_LIMIT_MULTIPLIER: must be 1 in production") {
+		t.Fatalf("production must refuse a multiplier: %v", err)
+	}
+}

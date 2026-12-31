@@ -83,3 +83,22 @@ func TestPerIPMiddleware(t *testing.T) {
 		t.Fatalf("other IP blocked: %d", rr.Code)
 	}
 }
+
+func TestScaled(t *testing.T) {
+	ctx := context.Background()
+	base := NewMemoryStore()
+	if Scaled(base, 1) != Store(base) {
+		t.Fatal("multiplier 1 must return the store unchanged")
+	}
+	s := Scaled(base, 3)
+	want := []int64{1, 1, 1, 2, 2, 2, 3}
+	for i, w := range want {
+		n, _, err := s.Hit(ctx, "k", time.Minute)
+		if err != nil || n != w {
+			t.Fatalf("hit %d: got %d, %v; want %d", i+1, n, err, w)
+		}
+	}
+	if n, _, _ := s.Count(ctx, "k"); n != 3 {
+		t.Fatalf("count: got %d, want 3", n)
+	}
+}

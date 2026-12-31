@@ -97,7 +97,7 @@ func run() error {
 			health.CheckFunc{N: "storage", F: store.Ping},
 		},
 		Pool:        pool,
-		Limits:      ratelimit.NewRedisStore(rdb),
+		Limits:      ratelimit.Scaled(ratelimit.NewRedisStore(rdb), int64(cfg.RateLimitMultiplier)),
 		Storage:     store,
 		MediaSecret: cfg.Auth.JWTSecret,
 		DataBox:     dataBox,
