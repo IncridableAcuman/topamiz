@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -28,8 +28,12 @@ tags:
     description: In-app notifications (polling; WebSocket push in Phase 6)
   - name: claims
     description: Ownership claims, private verification questions, finder review and disputes
+  - name: rewards
+    description: Optional reward negotiated by owner and finder after an approved claim (D2, D3, D5)
+  - name: payments
+    description: Reward payments through Payme (sandbox only, D4); payout pending a legal model (D6)
   - name: admin
-    description: User, dispute and flagged-claim administration (moderator/admin)
+    description: User, dispute, flagged-claim, payment and commission administration (moderator/admin)
 security: []
 paths:
   /healthz:
@@ -1159,6 +1163,241 @@ paths:
         "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/AdminUser" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/claims/{id}/reward:
+    get:
+      tags: [rewards]
+      summary: The optional reward of a claim (owner or finder)
+      description: |
+        Status `none` until the owner makes an offer. The reward exists only once the finder has approved
+        the claim. While negotiating, `commission`/`finder_amount` preview the current rate; on agreement
+        the rate is snapshotted (D5: commission is deducted from the reward).
+      operationId: getReward
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Reward" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/claims/{id}/reward/offers:
+    post:
+      tags: [rewards]
+      summary: Offer or counter-offer an amount
+      description: |
+        The owner opens; the finder can only counter an owner's offer. Whole so'm between `min_amount`
+        and `max_amount`, at most `max_rounds` offers. The note refuses card and phone numbers (D7).
+        Errors: `claim_not_approved`, `reward_wrong_state`, `reward_not_your_turn`, `reward_too_many_rounds`.
+      operationId: proposeReward
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, format: int64, description: Tiyin; a multiple of 100, example: 15000000 }
+                note: { type: string, maxLength: 300 }
+      responses:
+        "200": { $ref: "#/components/responses/Reward" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/claims/{id}/reward/accept:
+    post:
+      tags: [rewards]
+      summary: Accept the other side's current offer
+      description: "`amount` must equal the offer on screen; otherwise `reward_changed` (409)."
+      operationId: acceptReward
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [amount], properties: { amount: { type: integer, format: int64 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Reward" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/claims/{id}/reward/waive:
+    post:
+      tags: [rewards]
+      summary: Finder returns the item for free (D3)
+      operationId: waiveReward
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { note: { type: string, maxLength: 300 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Reward" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/claims/{id}/reward/cancel:
+    post:
+      tags: [rewards]
+      summary: Owner withdraws the offer or agreement (before payment)
+      description: A pending payment is cancelled with it; Payme's PerformTransaction then fails with -31008.
+      operationId: cancelReward
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { $ref: "#/components/responses/Reward" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/claims/{id}/reward/payments:
+    post:
+      tags: [payments]
+      summary: Start (or resume) paying an agreed reward
+      description: |
+        Owner only. Returns the provider checkout URL; the payment stays `pending` until the provider's
+        verified callback reports it — never on the frontend's word. `payments_unavailable` (503) while
+        payments are disabled. Sandbox only for now (D4).
+      operationId: startPayment
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "201":
+          description: Payment created or resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payment, checkout_url]
+                properties:
+                  payment: { $ref: "#/components/schemas/Payment" }
+                  checkout_url: { type: string, format: uri, example: "https://checkout.test.paycom.uz/bT1..." }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { description: Payments are disabled, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/v1/payments/{id}:
+    get:
+      tags: [payments]
+      summary: One payment (payer or payee)
+      operationId: getPayment
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: The payment, content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/me/payments:
+    get:
+      tags: [payments]
+      summary: My payments as payer or payee, newest first
+      operationId: myPayments
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Payments" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/payments/payme:
+    post:
+      tags: [payments]
+      summary: Payme Merchant API callback (JSON-RPC 2.0)
+      description: |
+        Called by Payme only; mounted only when `PAYMENTS_MODE=sandbox`. Authenticated with
+        `Authorization: Basic base64("Paycom:<PAYME_KEY>")`, compared in constant time.
+        Methods: CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction,
+        CheckTransaction, GetStatement. Always answers HTTP 200; failures are JSON-RPC errors
+        (-32504 auth, -31001 amount, -31003 transaction, -31007/-31008 state, -31050 order, -31099 busy).
+        Each call runs in one database transaction and is idempotent per Payme transaction id.
+      operationId: paymeCallback
+      security: [{ paymeBasic: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, params]
+              properties:
+                id: {}
+                method: { type: string, enum: [CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction, CheckTransaction, GetStatement] }
+                params: { type: object }
+      responses:
+        "200":
+          description: JSON-RPC result or error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {}
+                  result: { type: object }
+                  error:
+                    type: object
+                    properties:
+                      code: { type: integer }
+                      message: { type: object, properties: { uz: { type: string }, ru: { type: string }, en: { type: string } } }
+                      data: { type: string }
+  /api/v1/admin/payments:
+    get:
+      tags: [admin]
+      summary: All reward payments (moderator/admin)
+      operationId: adminPayments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/PaymentStatus" } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: Page of 30, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Payment" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/admin/payments/{id}/refund-request:
+    post:
+      tags: [admin]
+      summary: Mark a paid payment for refund (audited)
+      description: |
+        Sets `refund_requested` and cancels the payout. Staff then refund in the Payme cabinet; Payme's
+        CancelTransaction completes it (`refunded`). Errors: `payment_not_refundable` (409).
+      operationId: adminRequestRefund
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 10, maxLength: 500 } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/admin/settings/commission:
+    get:
+      tags: [admin]
+      summary: Current reward commission (moderator/admin)
+      operationId: getCommission
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/Commission" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [admin]
+      summary: Change the reward commission (admin only, audited)
+      description: Basis points 0–3000 (0–30 %). Applies to agreements made afterwards; agreed ones keep their snapshot.
+      operationId: setCommission
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [bps], properties: { bps: { type: integer, minimum: 0, maximum: 3000, example: 1000 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Commission" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1170,6 +1409,10 @@ components:
       type: apiKey
       in: cookie
       name: topamiz_rt
+    paymeBasic:
+      type: http
+      scheme: basic
+      description: "Payme only: user `Paycom`, password = PAYME_KEY"
   schemas:
     Role: { type: string, enum: [user, moderator, admin] }
     UserStatus: { type: string, enum: [active, suspended, blocked] }
@@ -1517,6 +1760,66 @@ components:
           type: array
           items: { type: string }
           example: [uz, ru]
+    RewardStatus: { type: string, enum: [none, negotiating, agreed, paid, free, cancelled, refunded] }
+    PaymentStatus: { type: string, enum: [pending, paid, cancelled, refund_requested, refunded] }
+    PayoutStatus:
+      type: string
+      enum: [none, pending_payout, on_hold, cancelled]
+      description: "`pending_payout`: the finder's share waits for an approved legal payout model (D6); `on_hold` while a dispute is open."
+    Reward:
+      type: object
+      properties:
+        id: { type: [string, "null"], format: uuid }
+        claim_id: { type: string, format: uuid }
+        role: { type: string, enum: [owner, finder] }
+        status: { $ref: "#/components/schemas/RewardStatus" }
+        amount: { type: [integer, "null"], format: int64, description: Tiyin }
+        proposed_by: { type: [string, "null"], enum: [owner, finder, null] }
+        rounds: { type: integer }
+        max_rounds: { type: integer, example: 10 }
+        commission_bps: { type: integer, example: 1000 }
+        commission: { type: [integer, "null"], format: int64 }
+        finder_amount: { type: [integer, "null"], format: int64 }
+        agreed_at: { type: [string, "null"], format: date-time }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string, enum: [offered, countered, agreed, waived, cancelled, payment_started, paid, payment_cancelled, refund_requested, refunded] }
+              actor_role: { type: string, enum: [owner, finder, staff, system, provider] }
+              amount: { type: [integer, "null"], format: int64 }
+              note: { type: [string, "null"] }
+              created_at: { type: string, format: date-time }
+        payment: { oneOf: [{ $ref: "#/components/schemas/Payment" }, { type: "null" }] }
+        can:
+          type: object
+          properties:
+            offer: { type: boolean }
+            accept: { type: boolean }
+            waive: { type: boolean }
+            cancel: { type: boolean }
+            pay: { type: boolean }
+        payments_enabled: { type: boolean }
+        min_amount: { type: integer, format: int64, example: 100000 }
+        max_amount: { type: integer, format: int64, example: 5000000000 }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        claim_id: { type: string, format: uuid }
+        listing_title: { type: string }
+        role: { type: string, enum: [payer, payee, staff] }
+        provider: { type: string, enum: [payme] }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        amount: { type: integer, format: int64 }
+        commission: { type: integer, format: int64 }
+        finder_amount: { type: integer, format: int64 }
+        payout_status: { $ref: "#/components/schemas/PayoutStatus" }
+        paid_at: { type: [string, "null"], format: date-time }
+        refunded_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     Error:
       type: object
       required: [error]
@@ -1567,6 +1870,17 @@ components:
             properties:
               dispute: { $ref: "#/components/schemas/Dispute" }
               claim: { $ref: "#/components/schemas/Claim" }
+    Reward:
+      description: The reward
+      content: { application/json: { schema: { $ref: "#/components/schemas/Reward" } } }
+    Payments:
+      description: Payments, newest first
+      content:
+        application/json:
+          schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Payment" } } } }
+    Commission:
+      description: Commission in basis points (1000 = 10 %)
+      content: { application/json: { schema: { type: object, properties: { bps: { type: integer } } } } }
     NotFound:
       description: Resource not found
       content:
@@ -1576,7 +1890,7 @@ components:
       description: Malformed JSON or unknown fields
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     ValidationError:
-      description: Field validation failed (`validation_failed`, see `error.fields`)
+      description: Field validation failed (`validation_failed`, see `error.fields`). Free-text fields also refuse card and phone numbers (D7).
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Unauthorized:
       description: Missing/invalid credentials
