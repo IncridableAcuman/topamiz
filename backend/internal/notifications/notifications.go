@@ -1,5 +1,5 @@
-// Package notifications stores in-app notifications. Clients poll for now;
-// WebSocket delivery arrives with messaging (Phase 6).
+// Package notifications stores in-app notifications and tells connected
+// clients about new ones over WebSocket (platform/realtime).
 package notifications
 
 import (
@@ -16,6 +16,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
 	"github.com/topamiz/topamiz/backend/internal/platform/httpx"
+	"github.com/topamiz/topamiz/backend/internal/platform/realtime"
 	"github.com/topamiz/topamiz/backend/internal/platform/validate"
 )
 
@@ -55,7 +56,10 @@ func (s *Service) Create(ctx context.Context, q *sqlc.Queries, userID uuid.UUID,
 	if q == nil {
 		q = s.q
 	}
-	return q.CreateNotification(ctx, sqlc.CreateNotificationParams{UserID: userID, Kind: kind, Data: b})
+	if err := q.CreateNotification(ctx, sqlc.CreateNotificationParams{UserID: userID, Kind: kind, Data: b}); err != nil {
+		return err
+	}
+	return realtime.Publish(ctx, q, []uuid.UUID{userID}, realtime.TypeNotification, map[string]string{"kind": kind})
 }
 
 func (s *Service) List(ctx context.Context, p auth.Principal, page int) (Page, error) {

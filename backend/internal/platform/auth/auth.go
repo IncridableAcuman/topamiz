@@ -121,7 +121,13 @@ func (a *Authenticator) authenticate(r *http.Request) (Principal, error) {
 	if err != nil {
 		return Principal{}, ErrUnauthenticated
 	}
-	row, err := a.q.GetSessionPrincipal(r.Context(), sqlc.GetSessionPrincipalParams{ID: c.SessionID, UserID: c.UserID})
+	return a.Session(r.Context(), c.UserID, c.SessionID)
+}
+
+// Session checks that a session is live and its user active, and returns the
+// principal (for credentials other than a bearer token, e.g. WebSocket tickets).
+func (a *Authenticator) Session(ctx context.Context, userID, sessionID uuid.UUID) (Principal, error) {
+	row, err := a.q.GetSessionPrincipal(ctx, sqlc.GetSessionPrincipalParams{ID: sessionID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnauthenticated
 	}

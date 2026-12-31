@@ -91,3 +91,18 @@ func (q *Queries) MarkNotificationsRead(ctx context.Context, arg MarkNotificatio
 	}
 	return result.RowsAffected(), nil
 }
+
+const notifyEvent = `-- name: NotifyEvent :exec
+SELECT pg_notify($1::text, $2::text)
+`
+
+type NotifyEventParams struct {
+	Channel string `json:"channel"`
+	Payload string `json:"payload"`
+}
+
+// Delivered to LISTENers only when the surrounding transaction commits.
+func (q *Queries) NotifyEvent(ctx context.Context, arg NotifyEventParams) error {
+	_, err := q.db.Exec(ctx, notifyEvent, arg.Channel, arg.Payload)
+	return err
+}
