@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDateTimeUz, formatUZS } from './format'
+import { formatDateTime, formatUZS } from './format'
 
 describe('formatUZS', () => {
   it('formats tiyin as grouped so‘m without floats', () => {
@@ -8,12 +8,23 @@ describe('formatUZS', () => {
     expect(formatUZS(99)).toBe("0 so'm")
     expect(formatUZS(0)).toBe("0 so'm")
   })
+
+  it('uses the currency name of the language', () => {
+    expect(formatUZS(30_000_000, 'ru')).toBe('300 000 сум')
+    expect(formatUZS(30_000_000, 'en')).toBe('300 000 UZS')
+  })
 })
 
-describe('formatDateTimeUz', () => {
+describe('formatDateTime', () => {
+  const now = new Date(2026, 11, 31, 12, 0)
+
   it('uses Uzbek month names', () => {
-    const now = new Date(2026, 11, 31, 12, 0)
-    expect(formatDateTimeUz(new Date(2026, 11, 31, 9, 5), now)).toBe('31-dekabr, 09:05')
-    expect(formatDateTimeUz(new Date(2025, 0, 2, 18, 30), now)).toBe('2-yanvar 2025-yil, 18:30')
+    expect(formatDateTime(new Date(2026, 11, 31, 9, 5), 'uz', now)).toBe('31-dekabr, 09:05')
+    expect(formatDateTime(new Date(2025, 0, 2, 18, 30), 'uz', now)).toBe('2-yanvar 2025-yil, 18:30')
+  })
+
+  it('uses Intl for Russian and English', () => {
+    expect(formatDateTime(new Date(2026, 11, 31, 9, 5), 'ru', now)).toMatch(/31 декабря.*09:05/)
+    expect(formatDateTime(new Date(2026, 11, 31, 9, 5), 'en', now)).toMatch(/31 December.*09:05/)
   })
 })

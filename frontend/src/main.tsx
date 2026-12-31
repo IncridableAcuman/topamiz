@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import '@fontsource-variable/geist'
 import './index.css'
+import '@/i18n'
 import { Providers } from '@/app/providers'
 import { routes } from '@/app/routes'
 

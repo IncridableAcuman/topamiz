@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import i18n from '@/i18n'
 import { ApiError, configureAuth } from '@/lib/api'
 import { authApi } from './api'
 import { useAuthStore } from './store'
@@ -58,7 +59,7 @@ export function initAuth() {
     refresh: refreshSession,
     onExpired: () => {
       if (useAuthStore.getState().status === 'authenticated') {
-        toast.error('Sessiya muddati tugadi. Qaytadan kiring.')
+        toast.error(i18n.t('errors.sessionExpired'))
       }
       useAuthStore.getState().clear()
     },

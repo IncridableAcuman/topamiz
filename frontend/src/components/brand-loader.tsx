@@ -1,11 +1,14 @@
 import { MapPinCheck } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
 /**
  * The TOPAMIZ mark bobbing inside expanding rings, over an indeterminate bar.
  * Fades in after a short delay so fast loads never flash it.
  */
-export function BrandLoader({ label = 'Yuklanmoqda', showLabel = false, className }: { label?: string; showLabel?: boolean; className?: string }) {
+export function BrandLoader({ label: labelProp, showLabel = false, className }: { label?: string; showLabel?: boolean; className?: string }) {
+  const { t } = useTranslation()
+  const label = labelProp ?? t('common.loading')
   return (
     <div role="status" aria-label={label} className={cn('flex animate-in flex-col items-center gap-5 fill-mode-both fade-in delay-200 duration-500', className)}>
       <div className="relative grid size-16 place-items-center">

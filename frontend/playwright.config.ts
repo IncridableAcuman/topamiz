@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'on-first-retry',
+    // The app picks its language from the browser; E2E selectors are Uzbek.
+    locale: 'uz-UZ',
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: fullStack ? undefined : /auth\.e2e\.ts/ },

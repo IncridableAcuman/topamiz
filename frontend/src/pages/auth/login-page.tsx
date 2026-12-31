@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { AuthLayout } from '@/components/auth/auth-layout'
 import { describedBy } from '@/components/forms/described-by'
@@ -15,6 +16,7 @@ import { type LoginValues, loginSchema } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/lib/form-errors'
 
 export function LoginPage() {
+  const { t } = useTranslation()
   const [params] = useSearchParams()
   const login = useLogin()
   const [formError, setFormError] = useState<string | null>(null)
@@ -35,13 +37,13 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      title="Hisobingizga kiring"
-      subtitle="E’lon berish, egalikni tasdiqlash va xabarlar uchun tizimga kiring."
+      title={t('login.title')}
+      subtitle={t('login.subtitle')}
       footer={
         <>
-          Hisobingiz yo‘qmi?{' '}
+          {t('login.noAccount')}{' '}
           <Link to={`/register${params.get('next') ? `?next=${encodeURIComponent(params.get('next')!)}` : ''}`} className="font-medium text-primary hover:underline">
-            Ro‘yxatdan o‘ting
+            {t('login.register')}
           </Link>
         </>
       }
@@ -53,23 +55,23 @@ export function LoginPage() {
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
         )}
-        <Field id="email" label="Email" error={errors.email?.message}>
+        <Field id="email" label={t('common.email')} error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" autoFocus className="h-11" aria-invalid={!!errors.email} aria-describedby={describedBy('email', errors.email?.message)} {...register('email')} />
         </Field>
         <Field
           id="password"
-          label="Parol"
+          label={t('common.password')}
           error={errors.password?.message}
           action={
             <Link to="/forgot-password" className="text-[13px] font-medium text-primary hover:underline">
-              Parolni unutdingizmi?
+              {t('login.forgot')}
             </Link>
           }
         >
           <PasswordInput id="password" autoComplete="current-password" className="h-11" aria-invalid={!!errors.password} aria-describedby={describedBy('password', errors.password?.message)} {...register('password')} />
         </Field>
-        <SubmitButton pending={login.isPending} pendingText="Tekshirilmoqda…">
-          Kirish
+        <SubmitButton pending={login.isPending} pendingText={t('login.pending')}>
+          {t('common.login')}
         </SubmitButton>
       </form>
     </AuthLayout>

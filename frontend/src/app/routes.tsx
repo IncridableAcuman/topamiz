@@ -11,9 +11,9 @@ export const routes: RouteObject[] = [
     element: <RootLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'lost', element: <ComingSoonPage title="Yo‘qolgan buyumlar" phase="Phase 2" /> },
-      { path: 'found', element: <ComingSoonPage title="Topilgan buyumlar" phase="Phase 2" /> },
-      { path: 'post', element: <RequireAuth><ComingSoonPage title="E’lon berish" phase="Phase 2" /></RequireAuth> },
+      { path: 'lost', element: <ComingSoonPage titleKey="comingSoon.lostTitle" phase="Phase 2" /> },
+      { path: 'found', element: <ComingSoonPage titleKey="comingSoon.foundTitle" phase="Phase 2" /> },
+      { path: 'post', element: <RequireAuth><ComingSoonPage titleKey="comingSoon.postTitle" phase="Phase 2" /></RequireAuth> },
 
       { path: 'login', element: <GuestOnly><LoginPage /></GuestOnly> },
       { path: 'register', element: <GuestOnly><RegisterPage /></GuestOnly> },

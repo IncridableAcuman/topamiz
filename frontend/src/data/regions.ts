@@ -1,19 +1,19 @@
-/** Uzbekistan's 14 top-level administrative regions (Phase 9 moves this to the API). */
+/** Uzbekistan's 14 top-level administrative regions; names live in i18n (`regions.<slug>`). */
 export const REGIONS = [
-  { slug: 'toshkent-sh', name: 'Toshkent shahri' },
-  { slug: 'toshkent', name: 'Toshkent viloyati' },
-  { slug: 'andijon', name: 'Andijon' },
-  { slug: 'buxoro', name: 'Buxoro' },
-  { slug: 'fargona', name: "Farg'ona" },
-  { slug: 'jizzax', name: 'Jizzax' },
-  { slug: 'xorazm', name: 'Xorazm' },
-  { slug: 'namangan', name: 'Namangan' },
-  { slug: 'navoiy', name: 'Navoiy' },
-  { slug: 'qashqadaryo', name: 'Qashqadaryo' },
-  { slug: 'qoraqalpogiston', name: "Qoraqalpog'iston Respublikasi" },
-  { slug: 'samarqand', name: 'Samarqand' },
-  { slug: 'sirdaryo', name: 'Sirdaryo' },
-  { slug: 'surxondaryo', name: 'Surxondaryo' },
+  { slug: 'toshkent-sh' },
+  { slug: 'toshkent' },
+  { slug: 'andijon' },
+  { slug: 'buxoro' },
+  { slug: 'fargona' },
+  { slug: 'jizzax' },
+  { slug: 'xorazm' },
+  { slug: 'namangan' },
+  { slug: 'navoiy' },
+  { slug: 'qashqadaryo' },
+  { slug: 'qoraqalpogiston' },
+  { slug: 'samarqand' },
+  { slug: 'sirdaryo' },
+  { slug: 'surxondaryo' },
 ] as const
 
 export type RegionSlug = (typeof REGIONS)[number]['slug']

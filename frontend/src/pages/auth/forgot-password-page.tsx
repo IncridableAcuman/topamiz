@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, MailCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AuthLayout, StatusCard } from '@/components/auth/auth-layout'
 import { describedBy } from '@/components/forms/described-by'
@@ -15,6 +16,7 @@ import { type ForgotValues, forgotSchema } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/lib/form-errors'
 
 export function ForgotPasswordPage() {
+  const { t } = useTranslation()
   const forgot = useForgotPassword()
   const [formError, setFormError] = useState<string | null>(null)
   const { register, handleSubmit, setError, getValues, formState: { errors } } = useForm<ForgotValues>({ resolver: zodResolver(forgotSchema) })
@@ -30,12 +32,14 @@ export function ForgotPasswordPage() {
 
   if (forgot.isSuccess) {
     return (
-      <StatusCard icon={<MailCheck className="size-6" aria-hidden />} tone="success" title="Emailingizni tekshiring">
+      <StatusCard icon={<MailCheck className="size-6" aria-hidden />} tone="success" title={t('forgot.checkInbox')}>
         <p>
-          Agar <span className="font-medium text-foreground">{getValues('email')}</span> ro‘yxatdan o‘tgan bo‘lsa, parolni tiklash havolasini yubordik. Havola 1 soat amal qiladi.
+          {t('forgot.sentPrefix')}
+          <span className="font-medium text-foreground">{getValues('email')}</span>
+          {t('forgot.sentSuffix')}
         </p>
         <Link to="/login" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'mt-8 h-11 px-6' })}>
-          Kirish sahifasiga qaytish
+          {t('common.backToLogin')}
         </Link>
       </StatusCard>
     )
@@ -43,9 +47,9 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthLayout
-      title="Parolni tiklash"
-      subtitle="Ro‘yxatdan o‘tgan emailingizni kiriting — yangi parol o‘rnatish havolasini yuboramiz."
-      footer={<Link to="/login" className="font-medium text-primary hover:underline">Kirish sahifasiga qaytish</Link>}
+      title={t('forgot.title')}
+      subtitle={t('forgot.subtitle')}
+      footer={<Link to="/login" className="font-medium text-primary hover:underline">{t('common.backToLogin')}</Link>}
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError && (
@@ -54,10 +58,10 @@ export function ForgotPasswordPage() {
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
         )}
-        <Field id="email" label="Email" error={errors.email?.message}>
+        <Field id="email" label={t('common.email')} error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" autoFocus className="h-11" aria-invalid={!!errors.email} aria-describedby={describedBy('email', errors.email?.message)} {...register('email')} />
         </Field>
-        <SubmitButton pending={forgot.isPending}>Havola yuborish</SubmitButton>
+        <SubmitButton pending={forgot.isPending}>{t('forgot.submit')}</SubmitButton>
       </form>
     </AuthLayout>
   )

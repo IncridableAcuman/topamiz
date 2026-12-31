@@ -1,4 +1,5 @@
 import { LogOut, ShieldCheck, UserRound } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useLogout } from '@/features/auth/hooks'
@@ -6,11 +7,12 @@ import type { Me } from '@/features/auth/types'
 import { UserAvatar } from '@/features/auth/user-avatar'
 
 export function UserMenu({ user }: { user: Me }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const logout = useLogout()
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Hisob menyusi">
+      <DropdownMenuTrigger className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={t('nav.accountMenu')}>
         <UserAvatar user={user} className="size-9" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
@@ -22,14 +24,14 @@ export function UserMenu({ user }: { user: Me }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => navigate('/account')}>
-          <UserRound aria-hidden /> Profil
+          <UserRound aria-hidden /> {t('nav.profile')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate('/account/security')}>
-          <ShieldCheck aria-hidden /> Xavfsizlik
+          <ShieldCheck aria-hidden /> {t('nav.security')}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => logout.mutate()}>
-          <LogOut aria-hidden /> Chiqish
+          <LogOut aria-hidden /> {t('common.logout')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

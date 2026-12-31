@@ -1,9 +1,9 @@
+import { useTranslation } from 'react-i18next'
 import type { ListingKind } from '@/data/sample-listings'
 import { cn } from '@/lib/utils'
 
-const KIND_LABEL: Record<ListingKind, string> = { lost: "Yo'qolgan", found: 'Topilgan' }
-
 export function KindBadge({ kind, className }: { kind: ListingKind; className?: string }) {
+  const { t } = useTranslation()
   return (
     <span
       className={cn(
@@ -13,7 +13,7 @@ export function KindBadge({ kind, className }: { kind: ListingKind; className?: 
       )}
     >
       <span aria-hidden className={cn('size-1.5 rounded-full', kind === 'lost' ? 'bg-lost' : 'bg-found')} />
-      {KIND_LABEL[kind]}
+      {t(`listing.${kind}`)}
     </span>
   )
 }

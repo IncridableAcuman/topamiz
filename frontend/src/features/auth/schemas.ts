@@ -1,19 +1,22 @@
 import { z } from 'zod'
 
-/** Mirrors backend validation (internal/platform/validate). */
-export const emailSchema = z.string().trim().min(1, 'Emailni kiriting').email("Email manzili noto'g'ri").max(254)
+/**
+ * Mirrors backend validation (internal/platform/validate). Messages are i18n
+ * keys; <Field> translates them in the current language.
+ */
+export const emailSchema = z.string().trim().min(1, 'validation.emailRequired').email('validation.emailInvalid').max(254, 'validation.emailTooLong')
 
 export const passwordSchema = z
   .string()
-  .min(8, "Parol kamida 8 ta belgidan iborat bo'lishi kerak")
-  .max(128, 'Parol juda uzun')
-  .refine((v) => /\p{L}/u.test(v) && /\p{N}/u.test(v), "Parolda kamida bitta harf va bitta raqam bo'lishi kerak")
+  .min(8, 'validation.passwordMin')
+  .max(128, 'validation.passwordMax')
+  .refine((v) => /\p{L}/u.test(v) && /\p{N}/u.test(v), 'validation.passwordLetterDigit')
 
-export const fullNameSchema = z.string().trim().min(2, 'Ism juda qisqa').max(100, 'Ism juda uzun')
+export const fullNameSchema = z.string().trim().min(2, 'validation.nameShort').max(100, 'validation.nameLong')
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Parolni kiriting'),
+  password: z.string().min(1, 'validation.passwordRequired'),
 })
 
 export const registerSchema = z
@@ -22,20 +25,20 @@ export const registerSchema = z
     email: emailSchema,
     password: passwordSchema,
     confirm: z.string(),
-    terms: z.boolean().refine((v) => v, 'Shartlarga rozilik bildiring'),
+    terms: z.boolean().refine((v) => v, 'validation.termsRequired'),
   })
-  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Parollar mos kelmadi' })
+  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'validation.passwordsMismatch' })
 
 export const forgotSchema = z.object({ email: emailSchema })
 
 export const resetSchema = z
   .object({ password: passwordSchema, confirm: z.string() })
-  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Parollar mos kelmadi' })
+  .refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'validation.passwordsMismatch' })
 
 export const changePasswordSchema = z
-  .object({ current_password: z.string().min(1, 'Joriy parolni kiriting'), new_password: passwordSchema, confirm: z.string() })
-  .refine((d) => d.new_password === d.confirm, { path: ['confirm'], message: 'Parollar mos kelmadi' })
-  .refine((d) => d.new_password !== d.current_password, { path: ['new_password'], message: 'Yangi parol eskisidan farq qilishi kerak' })
+  .object({ current_password: z.string().min(1, 'validation.currentPasswordRequired'), new_password: passwordSchema, confirm: z.string() })
+  .refine((d) => d.new_password === d.confirm, { path: ['confirm'], message: 'validation.passwordsMismatch' })
+  .refine((d) => d.new_password !== d.current_password, { path: ['new_password'], message: 'validation.newPasswordSame' })
 
 /** +998 90 123 45 67 → +998901234567; empty → null. */
 export function normalizePhone(v: string): string | null {
@@ -48,7 +51,7 @@ export const profileSchema = z.object({
   phone: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^\+998\d{9}$/.test(v.replace(/[\s\-()]/g, '')), "Telefon raqami +998XXXXXXXXX ko'rinishida bo'lishi kerak"),
+    .refine((v) => v === '' || /^\+998\d{9}$/.test(v.replace(/[\s\-()]/g, '')), 'validation.phoneFormat'),
 })
 
 export type LoginValues = z.infer<typeof loginSchema>

@@ -1,4 +1,5 @@
 import { MailWarning } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useAuthStore } from '@/features/auth/store'
 import { UserAvatar } from '@/features/auth/user-avatar'
@@ -6,11 +7,12 @@ import { cn } from '@/lib/utils'
 import { ResendButton } from '@/pages/auth/verify-email-page'
 
 const TABS = [
-  { to: '/account', label: 'Profil', end: true },
-  { to: '/account/security', label: 'Xavfsizlik', end: false },
-]
+  { to: '/account', label: 'account.tabProfile', end: true },
+  { to: '/account/security', label: 'account.tabSecurity', end: false },
+] as const
 
 export function AccountLayout() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)!
   const { pathname } = useLocation()
   return (
@@ -27,18 +29,19 @@ export function AccountLayout() {
         <div className="mt-6 flex flex-col gap-3 rounded-xl border border-lost/30 bg-lost-soft/60 p-4 sm:flex-row sm:items-center">
           <MailWarning className="size-5 shrink-0 text-lost" aria-hidden />
           <p className="flex-1 text-sm">
-            <span className="font-semibold">Emailingiz tasdiqlanmagan.</span> E’lon berish uchun emailingizga yuborilgan havolani oching.
+            <span className="font-semibold">{t('account.unverifiedTitle')}</span>
+            {t('account.unverifiedText')}
           </p>
           <ResendButton className="h-9 bg-card" />
         </div>
       )}
 
-      <nav aria-label="Hisob bo'limlari" className="mt-8 flex gap-1 border-b border-border">
-        {TABS.map((t) => (
+      <nav aria-label={t('account.sectionsLabel')} className="mt-8 flex gap-1 border-b border-border">
+        {TABS.map((tab) => (
           <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
             className={({ isActive }) =>
               cn(
                 '-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
@@ -46,7 +49,7 @@ export function AccountLayout() {
               )
             }
           >
-            {t.label}
+            {t(tab.label)}
           </NavLink>
         ))}
       </nav>

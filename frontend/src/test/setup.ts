@@ -1,10 +1,16 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import i18n from '@/i18n'
 
-afterEach(() => {
+// Existing assertions are written against the Uzbek copy.
+void i18n.changeLanguage('uz')
+
+afterEach(async () => {
   cleanup()
   vi.restoreAllMocks()
+  localStorage.clear()
+  if (i18n.language !== 'uz') await i18n.changeLanguage('uz')
 })
 
 // jsdom lacks these browser APIs used by layout components.

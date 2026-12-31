@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+
 /** Rough, dependency-free User-Agent summary for the sessions list. */
 export function describeUserAgent(ua: string): { browser: string; os: string; mobile: boolean } {
   const browser =
@@ -8,7 +10,7 @@ export function describeUserAgent(ua: string): { browser: string; os: string; mo
     : /Chrome\//.test(ua) ? 'Chrome'
     : /Safari\//.test(ua) ? 'Safari'
     : /Telegram/i.test(ua) ? 'Telegram'
-    : ua ? 'Brauzer' : "Noma'lum qurilma"
+    : ua ? i18n.t('device.browser') : i18n.t('device.unknown')
   const os =
     /Android/.test(ua) ? 'Android'
     : /iPhone|iPad|iPod/.test(ua) ? 'iOS'

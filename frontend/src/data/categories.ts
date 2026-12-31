@@ -13,17 +13,19 @@ import {
 } from 'lucide-react'
 
 /** Static until the Categories module ships in Phase 2. */
-export type Category = { slug: string; name: string; icon: LucideIcon }
+/** Names live in i18n (`categories.<slug>`). */
+export type CategorySlug = 'phones' | 'documents' | 'wallets' | 'keys' | 'electronics' | 'bags' | 'jewelry' | 'pets' | 'clothing' | 'other'
+export type Category = { slug: CategorySlug; icon: LucideIcon }
 
 export const CATEGORIES: Category[] = [
-  { slug: 'phones', name: 'Telefonlar', icon: Smartphone },
-  { slug: 'documents', name: 'Hujjatlar', icon: FileText },
-  { slug: 'wallets', name: 'Hamyonlar', icon: Wallet },
-  { slug: 'keys', name: 'Kalitlar', icon: KeyRound },
-  { slug: 'electronics', name: 'Elektronika', icon: Laptop },
-  { slug: 'bags', name: 'Sumkalar', icon: Briefcase },
-  { slug: 'jewelry', name: 'Zargarlik', icon: Gem },
-  { slug: 'pets', name: 'Uy hayvonlari', icon: Dog },
-  { slug: 'clothing', name: 'Kiyim-kechak', icon: Shirt },
-  { slug: 'other', name: 'Boshqa', icon: Package },
+  { slug: 'phones', icon: Smartphone },
+  { slug: 'documents', icon: FileText },
+  { slug: 'wallets', icon: Wallet },
+  { slug: 'keys', icon: KeyRound },
+  { slug: 'electronics', icon: Laptop },
+  { slug: 'bags', icon: Briefcase },
+  { slug: 'jewelry', icon: Gem },
+  { slug: 'pets', icon: Dog },
+  { slug: 'clothing', icon: Shirt },
+  { slug: 'other', icon: Package },
 ]

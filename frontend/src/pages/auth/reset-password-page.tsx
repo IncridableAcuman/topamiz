@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, CircleCheck, CircleX } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AuthLayout, StatusCard } from '@/components/auth/auth-layout'
 import { describedBy } from '@/components/forms/described-by'
@@ -18,6 +19,7 @@ import { ApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/form-errors'
 
 export function ResetPasswordPage() {
+  const { t } = useTranslation()
   const token = useUrlToken()
   const reset = useResetPassword()
   const clear = useAuthStore((s) => s.clear)
@@ -42,10 +44,10 @@ export function ResetPasswordPage() {
 
   if (invalidToken) {
     return (
-      <StatusCard icon={<CircleX className="size-6" aria-hidden />} tone="error" title="Havola yaroqsiz">
-        <p>Havola noto‘g‘ri, allaqachon ishlatilgan yoki muddati tugagan (1 soat).</p>
+      <StatusCard icon={<CircleX className="size-6" aria-hidden />} tone="error" title={t('reset.invalidTitle')}>
+        <p>{t('reset.invalidText')}</p>
         <Link to="/forgot-password" className={buttonVariants({ size: 'lg', className: 'mt-8 h-11 px-6' })}>
-          Yangi havola so‘rash
+          {t('reset.requestNew')}
         </Link>
       </StatusCard>
     )
@@ -53,17 +55,17 @@ export function ResetPasswordPage() {
 
   if (reset.isSuccess) {
     return (
-      <StatusCard icon={<CircleCheck className="size-6" aria-hidden />} tone="success" title="Parol yangilandi">
-        <p>Xavfsizlik uchun barcha qurilmalardan chiqarildingiz. Yangi parol bilan kiring.</p>
+      <StatusCard icon={<CircleCheck className="size-6" aria-hidden />} tone="success" title={t('reset.doneTitle')}>
+        <p>{t('reset.doneText')}</p>
         <Link to="/login" className={buttonVariants({ size: 'lg', className: 'mt-8 h-11 px-6' })}>
-          Kirish
+          {t('common.login')}
         </Link>
       </StatusCard>
     )
   }
 
   return (
-    <AuthLayout title="Yangi parol o‘rnating" subtitle="Yangi parol o‘rnatilgach, barcha qurilmalardagi sessiyalar yopiladi.">
+    <AuthLayout title={t('reset.title')} subtitle={t('reset.subtitle')}>
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError && (
           <Alert variant="destructive">
@@ -71,14 +73,14 @@ export function ResetPasswordPage() {
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
         )}
-        <Field id="password" label="Yangi parol" error={errors.password?.message}>
+        <Field id="password" label={t('reset.newPassword')} error={errors.password?.message}>
           <PasswordInput id="password" autoComplete="new-password" autoFocus className="h-11" aria-invalid={!!errors.password} aria-describedby={describedBy('password', errors.password?.message)} {...register('password')} />
           <PasswordRules value={pw} />
         </Field>
-        <Field id="confirm" label="Parolni takrorlang" error={errors.confirm?.message}>
+        <Field id="confirm" label={t('reset.confirm')} error={errors.confirm?.message}>
           <PasswordInput id="confirm" autoComplete="new-password" className="h-11" aria-invalid={!!errors.confirm} aria-describedby={describedBy('confirm', errors.confirm?.message)} {...register('confirm')} />
         </Field>
-        <SubmitButton pending={reset.isPending}>Parolni saqlash</SubmitButton>
+        <SubmitButton pending={reset.isPending}>{t('reset.submit')}</SubmitButton>
       </form>
     </AuthLayout>
   )

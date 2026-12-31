@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+
 /**
  * Thin fetch wrapper for the TOPAMIZ API. Every module's API hooks go
  * through `api`, so auth headers, error parsing and timeouts live in one place.
@@ -82,6 +84,8 @@ async function rawRequest<T>(path: string, opts: RequestOptions, token: string |
         Accept: 'application/json',
         // Lets the API distinguish our requests from cross-site form posts (CSRF).
         'X-Requested-With': 'topamiz',
+        // The API localizes error and validation messages from this.
+        'Accept-Language': i18n.resolvedLanguage ?? 'uz',
         ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
@@ -90,10 +94,10 @@ async function rawRequest<T>(path: string, opts: RequestOptions, token: string |
     })
   } catch (err) {
     if (err instanceof DOMException && (err.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError')) {
-      throw new ApiError(0, 'timeout', "Server javob bermadi. Keyinroq urinib ko'ring.")
+      throw new ApiError(0, 'timeout', i18n.t('errors.timeout'))
     }
     if (err instanceof DOMException && err.name === 'AbortError') throw err
-    throw new ApiError(0, 'network_error', "Serverga ulanib bo'lmadi. Internet aloqasini tekshiring.")
+    throw new ApiError(0, 'network_error', i18n.t('errors.network'))
   } finally {
     clearTimeout(timer)
   }
@@ -108,7 +112,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions, token: string |
     throw new ApiError(
       res.status,
       env.error?.code ?? 'http_error',
-      env.error?.message ?? `So'rov bajarilmadi (${res.status})`,
+      env.error?.message ?? i18n.t('errors.requestFailed', { status: res.status }),
       env.error?.fields,
       env.request_id ?? res.headers.get('X-Request-ID') ?? undefined,
     )

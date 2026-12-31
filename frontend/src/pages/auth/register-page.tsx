@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, MailCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AuthLayout, StatusCard } from '@/components/auth/auth-layout'
 import { describedBy } from '@/components/forms/described-by'
@@ -13,9 +14,11 @@ import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useRegister } from '@/features/auth/hooks'
 import { type RegisterValues, registerSchema } from '@/features/auth/schemas'
+import { translateMessage } from '@/i18n'
 import { applyServerErrors } from '@/lib/form-errors'
 
 export function RegisterPage() {
+  const { t } = useTranslation()
   const reg = useRegister()
   const [formError, setFormError] = useState<string | null>(null)
   // Bumped on every failure so the alert shakes again.
@@ -41,13 +44,15 @@ export function RegisterPage() {
 
   if (sentTo) {
     return (
-      <StatusCard icon={<MailCheck className="size-6" aria-hidden />} tone="success" title="Emailingizni tekshiring">
+      <StatusCard icon={<MailCheck className="size-6" aria-hidden />} tone="success" title={t('register.checkInbox')}>
         <p>
-          <span className="font-medium text-foreground">{sentTo}</span> manziliga keyingi qadamlar bo‘yicha xat yubordik.
+          {t('register.sentPrefix')}
+          <span className="font-medium text-foreground">{sentTo}</span>
+          {t('register.sentNext')}
         </p>
-        <p className="mt-3 text-sm">Bu email bilan hisob ochilgan bo‘lsa, kiring yoki parolni tiklang. Xat kelmadimi? “Spam” papkasini tekshiring.</p>
+        <p className="mt-3 text-sm">{t('register.existsHint')}</p>
         <Link to="/login" className={buttonVariants({ size: 'lg', className: 'mt-8 h-11 px-6' })}>
-          Kirish sahifasiga o‘tish
+          {t('common.goToLogin')}
         </Link>
       </StatusCard>
     )
@@ -55,13 +60,13 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Ro‘yxatdan o‘tish"
-      subtitle="Bir daqiqada hisob yarating — bepul."
+      title={t('register.title')}
+      subtitle={t('register.subtitle')}
       footer={
         <>
-          Hisobingiz bormi?{' '}
+          {t('register.haveAccount')}{' '}
           <Link to="/login" className="font-medium text-primary hover:underline">
-            Kirish
+            {t('common.login')}
           </Link>
         </>
       }
@@ -73,30 +78,33 @@ export function RegisterPage() {
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
         )}
-        <Field id="full_name" label="Ism va familiya" error={errors.full_name?.message}>
+        <Field id="full_name" label={t('common.fullName')} error={errors.full_name?.message}>
           <Input id="full_name" autoComplete="name" autoFocus className="h-11" aria-invalid={!!errors.full_name} aria-describedby={describedBy('full_name', errors.full_name?.message)} {...register('full_name')} />
         </Field>
-        <Field id="email" label="Email" error={errors.email?.message}>
+        <Field id="email" label={t('common.email')} error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" className="h-11" aria-invalid={!!errors.email} aria-describedby={describedBy('email', errors.email?.message)} {...register('email')} />
         </Field>
-        <Field id="password" label="Parol" error={errors.password?.message}>
+        <Field id="password" label={t('common.password')} error={errors.password?.message}>
           <PasswordInput id="password" autoComplete="new-password" className="h-11" aria-invalid={!!errors.password} aria-describedby={describedBy('password', errors.password?.message)} {...register('password')} />
           <PasswordRules value={pw} />
         </Field>
-        <Field id="confirm" label="Parolni takrorlang" error={errors.confirm?.message}>
+        <Field id="confirm" label={t('register.confirm')} error={errors.confirm?.message}>
           <PasswordInput id="confirm" autoComplete="new-password" className="h-11" aria-invalid={!!errors.confirm} aria-describedby={describedBy('confirm', errors.confirm?.message)} {...register('confirm')} />
         </Field>
         <div>
           <label className="flex items-start gap-2.5 text-sm">
             <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" aria-invalid={!!errors.terms} {...register('terms')} />
             <span className="text-muted-foreground">
-              <Link to="/terms" className="font-medium text-foreground underline-offset-4 hover:underline">Foydalanish shartlari</Link> va{' '}
-              <Link to="/privacy" className="font-medium text-foreground underline-offset-4 hover:underline">maxfiylik siyosati</Link>ga roziman
+              {t('register.termsPrefix')}
+              <Link to="/terms" className="font-medium text-foreground underline-offset-4 hover:underline">{t('register.termsLink')}</Link>
+              {t('register.termsAnd')}
+              <Link to="/privacy" className="font-medium text-foreground underline-offset-4 hover:underline">{t('register.privacyLink')}</Link>
+              {t('register.termsSuffix')}
             </span>
           </label>
-          {errors.terms && <p className="mt-1.5 text-[13px] text-destructive" role="alert">{errors.terms.message}</p>}
+          {errors.terms && <p className="mt-1.5 text-[13px] text-destructive" role="alert">{translateMessage(errors.terms.message)}</p>}
         </div>
-        <SubmitButton pending={reg.isPending} pendingText="Hisob yaratilmoqda…">Hisob yaratish</SubmitButton>
+        <SubmitButton pending={reg.isPending} pendingText={t('register.pending')}>{t('register.submit')}</SubmitButton>
       </form>
     </AuthLayout>
   )

@@ -1,5 +1,7 @@
 import { LogOut } from 'lucide-react'
+import type { TFunction } from 'i18next'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuthTransition } from '@/features/auth/transition'
 import { TIME_SCALE } from '@/lib/timing'
 import { cn } from '@/lib/utils'
@@ -9,6 +11,7 @@ const HOLD = { login: 1500, register: 2300, logout: 1300 } as const
 const EXIT_MS = 320
 
 export function AuthTransitionOverlay() {
+  const { t } = useTranslation()
   const { kind, phase, name, email, seq, hide } = useAuthTransition()
   const [leaving, setLeaving] = useState<number | null>(null)
 
@@ -24,7 +27,7 @@ export function AuthTransitionOverlay() {
 
   if (!kind) return null
   const exiting = leaving === seq
-  const text = copy(kind, phase, name, email)
+  const text = copy(t, kind, phase, name, email)
 
   return (
     <div
@@ -64,19 +67,19 @@ export function AuthTransitionOverlay() {
   )
 }
 
-function copy(kind: 'login' | 'register' | 'logout', phase: 'working' | 'done', name: string | null, email: string | null) {
+function copy(t: TFunction, kind: 'login' | 'register' | 'logout', phase: 'working' | 'done', name: string | null, email: string | null) {
   if (kind === 'logout') {
     return phase === 'working'
-      ? { title: 'Chiqilmoqda…', sub: 'Sessiyangiz xavfsiz yopilmoqda' }
-      : { title: 'Tizimdan chiqdingiz', sub: 'Xayr! Tez orada ko‘rishguncha.' }
+      ? { title: t('transition.logoutWorkingTitle'), sub: t('transition.logoutWorkingSub') }
+      : { title: t('transition.logoutDoneTitle'), sub: t('transition.logoutDoneSub') }
   }
   if (kind === 'register') {
     return {
-      title: 'Hisobingiz yaratildi!',
-      sub: email ? `Xush kelibsiz${name ? `, ${name}` : ''}. Tasdiqlash havolasini ${email} manziliga yubordik.` : 'Xush kelibsiz!',
+      title: t('transition.registerTitle'),
+      sub: email ? (name ? t('transition.registerSubNamed', { name, email }) : t('transition.registerSub', { email })) : t('transition.welcome'),
     }
   }
-  return { title: name ? `Xush kelibsiz, ${name}!` : 'Xush kelibsiz!', sub: 'Hisobingizga muvaffaqiyatli kirdingiz' }
+  return { title: name ? t('transition.welcomeNamed', { name }) : t('transition.welcome'), sub: t('transition.loginSub') }
 }
 
 function Check() {
