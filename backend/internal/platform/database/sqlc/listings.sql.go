@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addListingImage = `-- name: AddListingImage :one
@@ -51,7 +52,7 @@ func (q *Queries) AddListingImage(ctx context.Context, arg AddListingImageParams
 const closeListing = `-- name: CloseListing :one
 UPDATE listings SET status = 'closed', close_reason = $2, closed_at = now()
 WHERE id = $1 AND status = 'active' AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
 `
 
 type CloseListingParams struct {
@@ -82,6 +83,7 @@ func (q *Queries) CloseListing(ctx context.Context, arg CloseListingParams) (Lis
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -97,10 +99,64 @@ func (q *Queries) CountListingImages(ctx context.Context, listingID uuid.UUID) (
 	return column_1, err
 }
 
+const countPublicListingsByRegion = `-- name: CountPublicListingsByRegion :many
+SELECT region_id, count(*)::int AS n FROM listings
+WHERE status = 'active' AND deleted_at IS NULL AND expires_at > now()
+  AND ($1::text IS NULL OR kind = $1)
+  AND ($2::smallint IS NULL OR category_id = $2)
+  AND ($3::date IS NULL OR occurred_on >= $3)
+  AND ($4::date IS NULL OR occurred_on <= $4)
+  AND search_text ILIKE ALL($5::text[])
+  AND (cardinality($6::text[]) = 0 OR search_text ~ ANY($6::text[]))
+GROUP BY region_id
+`
+
+type CountPublicListingsByRegionParams struct {
+	Kind       *string     `json:"kind"`
+	CategoryID *int16      `json:"category_id"`
+	DateFrom   pgtype.Date `json:"date_from"`
+	DateTo     pgtype.Date `json:"date_to"`
+	Patterns   []string    `json:"patterns"`
+	Colors     []string    `json:"colors"`
+}
+
+type CountPublicListingsByRegionRow struct {
+	RegionID int16 `json:"region_id"`
+	N        int32 `json:"n"`
+}
+
+// Same filters as ListPublicListings, grouped for the map view.
+func (q *Queries) CountPublicListingsByRegion(ctx context.Context, arg CountPublicListingsByRegionParams) ([]CountPublicListingsByRegionRow, error) {
+	rows, err := q.db.Query(ctx, countPublicListingsByRegion,
+		arg.Kind,
+		arg.CategoryID,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Patterns,
+		arg.Colors,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPublicListingsByRegionRow{}
+	for rows.Next() {
+		var i CountPublicListingsByRegionRow
+		if err := rows.Scan(&i.RegionID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createListing = `-- name: CreateListing :one
-INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at
+INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, search_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
 `
 
 type CreateListingParams struct {
@@ -116,6 +172,7 @@ type CreateListingParams struct {
 	Brand          *string   `json:"brand"`
 	PrivateDetails string    `json:"private_details"`
 	ExpiresAt      time.Time `json:"expires_at"`
+	SearchText     string    `json:"search_text"`
 }
 
 func (q *Queries) CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error) {
@@ -132,6 +189,7 @@ func (q *Queries) CreateListing(ctx context.Context, arg CreateListingParams) (L
 		arg.Brand,
 		arg.PrivateDetails,
 		arg.ExpiresAt,
+		arg.SearchText,
 	)
 	var i Listing
 	err := row.Scan(
@@ -154,6 +212,7 @@ func (q *Queries) CreateListing(ctx context.Context, arg CreateListingParams) (L
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -185,7 +244,7 @@ func (q *Queries) DeleteListingImage(ctx context.Context, arg DeleteListingImage
 }
 
 const getListing = `-- name: GetListing :one
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at FROM listings WHERE id = $1 AND deleted_at IS NULL
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetListing(ctx context.Context, id uuid.UUID) (Listing, error) {
@@ -211,6 +270,53 @@ func (q *Queries) GetListing(ctx context.Context, id uuid.UUID) (Listing, error)
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
+	)
+	return i, err
+}
+
+const getListingForMatch = `-- name: GetListingForMatch :one
+SELECT id, owner_id, kind, status, title, description, place, category_id, region_id, occurred_on, color, brand,
+       expires_at, (deleted_at IS NULL)::boolean AS live
+FROM listings WHERE id = $1
+`
+
+type GetListingForMatchRow struct {
+	ID          uuid.UUID `json:"id"`
+	OwnerID     uuid.UUID `json:"owner_id"`
+	Kind        string    `json:"kind"`
+	Status      string    `json:"status"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Place       string    `json:"place"`
+	CategoryID  int16     `json:"category_id"`
+	RegionID    int16     `json:"region_id"`
+	OccurredOn  time.Time `json:"occurred_on"`
+	Color       *string   `json:"color"`
+	Brand       *string   `json:"brand"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	Live        bool      `json:"live"`
+}
+
+// Public attributes only: private_details never reaches the matcher.
+func (q *Queries) GetListingForMatch(ctx context.Context, id uuid.UUID) (GetListingForMatchRow, error) {
+	row := q.db.QueryRow(ctx, getListingForMatch, id)
+	var i GetListingForMatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Kind,
+		&i.Status,
+		&i.Title,
+		&i.Description,
+		&i.Place,
+		&i.CategoryID,
+		&i.RegionID,
+		&i.OccurredOn,
+		&i.Color,
+		&i.Brand,
+		&i.ExpiresAt,
+		&i.Live,
 	)
 	return i, err
 }
@@ -268,8 +374,160 @@ func (q *Queries) ListImagesForListings(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const listListingsByIDs = `-- name: ListListingsByIDs :many
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+`
+
+func (q *Queries) ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Listing, error) {
+	rows, err := q.db.Query(ctx, listListingsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Listing{}
+	for rows.Next() {
+		var i Listing
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Kind,
+			&i.Status,
+			&i.CloseReason,
+			&i.Title,
+			&i.Description,
+			&i.CategoryID,
+			&i.RegionID,
+			&i.Place,
+			&i.OccurredOn,
+			&i.Color,
+			&i.Brand,
+			&i.PrivateDetails,
+			&i.ExpiresAt,
+			&i.ClosedAt,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SearchText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMatchCandidates = `-- name: ListMatchCandidates :many
+SELECT id, owner_id, kind, status, title, description, place, category_id, region_id, occurred_on, color, brand,
+       expires_at, true::boolean AS live
+FROM listings
+WHERE kind = $1 AND status = 'active' AND deleted_at IS NULL AND expires_at > now()
+  AND id <> $2 AND owner_id <> $3
+  AND category_id = ANY($4::smallint[])
+  AND occurred_on BETWEEN $5 AND $6
+ORDER BY created_at DESC
+LIMIT $7
+`
+
+type ListMatchCandidatesParams struct {
+	Kind         string    `json:"kind"`
+	ExcludeID    uuid.UUID `json:"exclude_id"`
+	ExcludeOwner uuid.UUID `json:"exclude_owner"`
+	Categories   []int16   `json:"categories"`
+	DateFrom     time.Time `json:"date_from"`
+	DateTo       time.Time `json:"date_to"`
+	Lim          int32     `json:"lim"`
+}
+
+type ListMatchCandidatesRow struct {
+	ID          uuid.UUID `json:"id"`
+	OwnerID     uuid.UUID `json:"owner_id"`
+	Kind        string    `json:"kind"`
+	Status      string    `json:"status"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Place       string    `json:"place"`
+	CategoryID  int16     `json:"category_id"`
+	RegionID    int16     `json:"region_id"`
+	OccurredOn  time.Time `json:"occurred_on"`
+	Color       *string   `json:"color"`
+	Brand       *string   `json:"brand"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	Live        bool      `json:"live"`
+}
+
+// Active listings of @kind in the given categories and date window.
+func (q *Queries) ListMatchCandidates(ctx context.Context, arg ListMatchCandidatesParams) ([]ListMatchCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listMatchCandidates,
+		arg.Kind,
+		arg.ExcludeID,
+		arg.ExcludeOwner,
+		arg.Categories,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMatchCandidatesRow{}
+	for rows.Next() {
+		var i ListMatchCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Kind,
+			&i.Status,
+			&i.Title,
+			&i.Description,
+			&i.Place,
+			&i.CategoryID,
+			&i.RegionID,
+			&i.OccurredOn,
+			&i.Color,
+			&i.Brand,
+			&i.ExpiresAt,
+			&i.Live,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnerListingIDs = `-- name: ListOwnerListingIDs :many
+SELECT id FROM listings WHERE owner_id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) ListOwnerListingIDs(ctx context.Context, ownerID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOwnerListingIDs, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnerListings = `-- name: ListOwnerListings :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at FROM listings
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings
 WHERE owner_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3
@@ -310,6 +568,7 @@ func (q *Queries) ListOwnerListings(ctx context.Context, arg ListOwnerListingsPa
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SearchText,
 		); err != nil {
 			return nil, err
 		}
@@ -322,34 +581,51 @@ func (q *Queries) ListOwnerListings(ctx context.Context, arg ListOwnerListingsPa
 }
 
 const listPublicListings = `-- name: ListPublicListings :many
-SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at FROM listings
+SELECT id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text FROM listings
 WHERE status = 'active' AND deleted_at IS NULL AND expires_at > now()
   AND ($1::text IS NULL OR kind = $1)
   AND ($2::smallint IS NULL OR category_id = $2)
   AND ($3::smallint IS NULL OR region_id = $3)
-  AND ($4::text IS NULL OR title ILIKE $4 OR description ILIKE $4
-       OR brand ILIKE $4)
-ORDER BY created_at DESC, id DESC
-LIMIT $5 OFFSET $6
+  AND ($4::date IS NULL OR occurred_on >= $4)
+  AND ($5::date IS NULL OR occurred_on <= $5)
+  AND search_text ILIKE ALL($6::text[])
+  AND (cardinality($7::text[]) = 0 OR search_text ~ ANY($7::text[]))
+ORDER BY
+  CASE WHEN $8::text = 'relevance' THEN similarity(search_text, $9::text) END DESC NULLS LAST,
+  CASE WHEN $8::text = 'oldest' THEN created_at END ASC,
+  CASE WHEN $8::text = 'occurred' THEN occurred_on END DESC,
+  created_at DESC, id DESC
+LIMIT $10 OFFSET $11
 `
 
 type ListPublicListingsParams struct {
-	Kind       *string `json:"kind"`
-	CategoryID *int16  `json:"category_id"`
-	RegionID   *int16  `json:"region_id"`
-	Pattern    *string `json:"pattern"`
-	Lim        int32   `json:"lim"`
-	Off        int32   `json:"off"`
+	Kind       *string     `json:"kind"`
+	CategoryID *int16      `json:"category_id"`
+	RegionID   *int16      `json:"region_id"`
+	DateFrom   pgtype.Date `json:"date_from"`
+	DateTo     pgtype.Date `json:"date_to"`
+	Patterns   []string    `json:"patterns"`
+	Colors     []string    `json:"colors"`
+	Sort       string      `json:"sort"`
+	Query      string      `json:"query"`
+	Lim        int32       `json:"lim"`
+	Off        int32       `json:"off"`
 }
 
-// Active, unexpired listings for the public feed. `pattern` is an already
-// escaped ILIKE pattern.
+// Active, unexpired listings for the public feed. `patterns` are escaped
+// ILIKE patterns over the folded search_text (every one must match);
+// `colors` are word regexes (any may match).
 func (q *Queries) ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error) {
 	rows, err := q.db.Query(ctx, listPublicListings,
 		arg.Kind,
 		arg.CategoryID,
 		arg.RegionID,
-		arg.Pattern,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Patterns,
+		arg.Colors,
+		arg.Sort,
+		arg.Query,
 		arg.Lim,
 		arg.Off,
 	)
@@ -380,6 +656,7 @@ func (q *Queries) ListPublicListings(ctx context.Context, arg ListPublicListings
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SearchText,
 		); err != nil {
 			return nil, err
 		}
@@ -394,7 +671,7 @@ func (q *Queries) ListPublicListings(ctx context.Context, arg ListPublicListings
 const reopenListing = `-- name: ReopenListing :one
 UPDATE listings SET status = 'active', close_reason = NULL, closed_at = NULL, expires_at = $2
 WHERE id = $1 AND status IN ('active', 'closed') AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
 `
 
 type ReopenListingParams struct {
@@ -426,6 +703,7 @@ func (q *Queries) ReopenListing(ctx context.Context, arg ReopenListingParams) (L
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -445,9 +723,9 @@ func (q *Queries) SoftDeleteListing(ctx context.Context, id uuid.UUID) (int64, e
 const updateListing = `-- name: UpdateListing :one
 UPDATE listings
 SET title = $2, description = $3, category_id = $4, region_id = $5, place = $6,
-    occurred_on = $7, color = $8, brand = $9, private_details = $10
+    occurred_on = $7, color = $8, brand = $9, private_details = $10, search_text = $11
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at
+RETURNING id, owner_id, kind, status, close_reason, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, closed_at, deleted_at, created_at, updated_at, search_text
 `
 
 type UpdateListingParams struct {
@@ -461,6 +739,7 @@ type UpdateListingParams struct {
 	Color          *string   `json:"color"`
 	Brand          *string   `json:"brand"`
 	PrivateDetails string    `json:"private_details"`
+	SearchText     string    `json:"search_text"`
 }
 
 func (q *Queries) UpdateListing(ctx context.Context, arg UpdateListingParams) (Listing, error) {
@@ -475,6 +754,7 @@ func (q *Queries) UpdateListing(ctx context.Context, arg UpdateListingParams) (L
 		arg.Color,
 		arg.Brand,
 		arg.PrivateDetails,
+		arg.SearchText,
 	)
 	var i Listing
 	err := row.Scan(
@@ -497,6 +777,7 @@ func (q *Queries) UpdateListing(ctx context.Context, arg UpdateListingParams) (L
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }

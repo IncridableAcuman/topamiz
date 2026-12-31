@@ -30,6 +30,7 @@ type Config struct {
 	Auth     AuthConfig
 	SMTP     SMTPConfig
 	S3       S3Config
+	Matching MatchingConfig
 	// AppBaseURL is the public web app URL used in email links.
 	AppBaseURL string
 	// TrustProxy enables X-Forwarded-For / X-Real-IP handling. Enable only
@@ -48,6 +49,14 @@ type AuthConfig struct {
 	Argon2Memory  uint32 // KiB
 	Argon2Time    uint32
 	Argon2Threads uint8
+}
+
+// MatchingConfig tunes the matching engine. Weights are parsed by the
+// matching package ("category=15,title=20,…"); empty means defaults.
+type MatchingConfig struct {
+	Weights    string
+	MinScore   int // suggestions below this are not stored
+	EmailScore int // suggestions at or above this are also emailed
 }
 
 type SMTPConfig struct {
@@ -152,6 +161,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			SecretKey: l.required("S3_SECRET_KEY"),
 			UseSSL:    l.bool("S3_USE_SSL", false),
 		},
+		Matching: MatchingConfig{
+			Weights:    l.str("MATCH_WEIGHTS", ""),
+			MinScore:   l.int("MATCH_MIN_SCORE", 50),
+			EmailScore: l.int("MATCH_EMAIL_SCORE", 70),
+		},
 		AppBaseURL: strings.TrimRight(l.str("APP_BASE_URL", "http://localhost:5173"), "/"),
 		TrustProxy: l.bool("TRUST_PROXY", false),
 	}
@@ -164,6 +178,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	if cfg.Auth.RefreshTTL > cfg.Auth.SessionMaxAge {
 		l.errs = append(l.errs, errors.New("REFRESH_TOKEN_TTL: must not exceed SESSION_MAX_AGE"))
+	}
+
+	if m := cfg.Matching; m.MinScore < 1 || m.MinScore > 100 || m.EmailScore < m.MinScore || m.EmailScore > 100 {
+		l.errs = append(l.errs, errors.New("MATCH_MIN_SCORE / MATCH_EMAIL_SCORE: need 1 ≤ min ≤ email ≤ 100"))
 	}
 
 	switch cfg.Env {

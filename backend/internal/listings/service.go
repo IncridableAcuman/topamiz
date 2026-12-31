@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/topamiz/topamiz/backend/internal/catalog"
@@ -23,6 +24,7 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/platform/imaging"
 	"github.com/topamiz/topamiz/backend/internal/platform/ratelimit"
 	"github.com/topamiz/topamiz/backend/internal/platform/storage"
+	"github.com/topamiz/topamiz/backend/internal/platform/textnorm"
 	"github.com/topamiz/topamiz/backend/internal/platform/validate"
 	"github.com/topamiz/topamiz/backend/internal/users"
 )
@@ -51,6 +53,12 @@ var closeReasons = map[string]bool{"returned": true, "self_resolved": true, "not
 var imageOpts = imaging.Options{MaxBytes: 10 << 20, MinSide: 200}
 var imageVariants = []imaging.Variant{{MaxSide: 1600, Quality: 82}, {MaxSide: 480, Quality: 78}}
 
+// ChangeHook is told, inside the same transaction, that a listing was
+// created or changed so it can be (re)matched. Implemented by matching.
+type ChangeHook interface {
+	ListingChanged(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error
+}
+
 // Profiles is the slice of the users module that listings needs.
 type Profiles interface {
 	PublicProfiles(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]users.PublicProfile, error)
@@ -64,6 +72,7 @@ type Deps struct {
 	Audit    *audit.Recorder
 	Limits   ratelimit.Store
 	Secret   []byte // signs image URLs
+	Hook     ChangeHook
 	Log      *slog.Logger
 	Now      func() time.Time
 }
@@ -77,6 +86,7 @@ type Service struct {
 	audit    *audit.Recorder
 	limits   ratelimit.Store
 	sign     signer
+	hook     ChangeHook
 	log      *slog.Logger
 	now      func() time.Time
 }
@@ -87,7 +97,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{
 		pool: d.Pool, q: sqlc.New(d.Pool), cat: d.Catalog, profiles: d.Profiles, store: d.Storage,
-		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), log: d.Log, now: d.Now,
+		audit: d.Audit, limits: d.Limits, sign: newSigner(d.Secret), hook: d.Hook, log: d.Log, now: d.Now,
 	}
 }
 
@@ -111,6 +121,19 @@ type cleanInput struct {
 	categoryID, regionID               int16
 	occurredOn                         time.Time
 	color, brand                       *string
+}
+
+// searchText is the folded public text used by keyword search. It never
+// includes private_details.
+func (c cleanInput) searchText() string {
+	parts := []string{c.title, c.place, c.description}
+	if c.brand != nil {
+		parts = append(parts, *c.brand)
+	}
+	if c.color != nil {
+		parts = append(parts, *c.color)
+	}
+	return textnorm.Fold(strings.Join(parts, " "))
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -195,9 +218,12 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in Input) (Listi
 		row, err = q.CreateListing(ctx, sqlc.CreateListingParams{
 			OwnerID: p.UserID, Kind: in.Kind, Title: c.title, Description: c.description,
 			CategoryID: c.categoryID, RegionID: c.regionID, Place: c.place, OccurredOn: c.occurredOn,
-			Color: c.color, Brand: c.brand, PrivateDetails: c.private, ExpiresAt: s.now().Add(TTL),
+			Color: c.color, Brand: c.brand, PrivateDetails: c.private, ExpiresAt: s.now().Add(TTL), SearchText: c.searchText(),
 		})
 		if err != nil {
+			return err
+		}
+		if err := s.changed(ctx, q, row.ID); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingCreated, TargetType: "listing", TargetID: row.ID.String(),
@@ -207,6 +233,13 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in Input) (Listi
 		return Listing{}, err
 	}
 	return s.render(ctx, &p, row)
+}
+
+func (s *Service) changed(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
+	if s.hook == nil {
+		return nil
+	}
+	return s.hook.ListingChanged(ctx, q, id)
 }
 
 // owned loads a listing that p may manage.
@@ -244,9 +277,12 @@ func (s *Service) Update(ctx context.Context, p auth.Principal, id uuid.UUID, in
 		var err error
 		row, err = q.UpdateListing(ctx, sqlc.UpdateListingParams{
 			ID: id, Title: c.title, Description: c.description, CategoryID: c.categoryID, RegionID: c.regionID,
-			Place: c.place, OccurredOn: c.occurredOn, Color: c.color, Brand: c.brand, PrivateDetails: c.private,
+			Place: c.place, OccurredOn: c.occurredOn, Color: c.color, Brand: c.brand, PrivateDetails: c.private, SearchText: c.searchText(),
 		})
 		if err != nil {
+			return err
+		}
+		if err := s.changed(ctx, q, id); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingUpdated, TargetType: "listing", TargetID: id.String()})
@@ -298,6 +334,9 @@ func (s *Service) Reopen(ctx context.Context, p auth.Principal, id uuid.UUID) (L
 			return ErrNotEditable
 		}
 		if err != nil {
+			return err
+		}
+		if err := s.changed(ctx, q, id); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ListingReopened, TargetType: "listing", TargetID: id.String()})
@@ -440,7 +479,89 @@ func (s *Service) Get(ctx context.Context, viewer *auth.Principal, id uuid.UUID)
 
 type Filter struct {
 	Kind, Category, Region, Query string
+	DateFrom, DateTo              string // YYYY-MM-DD
+	Color                         string // canonical colour, e.g. "black"
+	Brand                         string
+	Sort                          string // newest (default) | oldest | occurred | relevance
 	Page, Limit                   int
+}
+
+var sorts = map[string]bool{"": true, "newest": true, "oldest": true, "occurred": true, "relevance": true}
+
+// searchParams turns a filter into the shared WHERE arguments. ok=false
+// means the filter cannot match anything (unknown category or region).
+type searchArgs struct {
+	kind              *string
+	categoryID        *int16
+	regionID          *int16
+	dateFrom, dateTo  pgtype.Date
+	patterns, colours []string
+	query             string
+}
+
+func (s *Service) searchArgs(ctx context.Context, f Filter) (searchArgs, bool, error) {
+	v := validate.New()
+	a := searchArgs{patterns: []string{}, colours: []string{}}
+	if f.Kind == KindLost || f.Kind == KindFound {
+		a.kind = &f.Kind
+	}
+	if f.Category != "" {
+		c, ok := s.cat.CategoryBySlug(ctx, f.Category)
+		if !ok {
+			return a, false, nil
+		}
+		a.categoryID = &c.ID
+	}
+	if f.Region != "" {
+		r, ok := s.cat.RegionBySlug(ctx, f.Region)
+		if !ok {
+			return a, false, nil
+		}
+		a.regionID = &r.ID
+	}
+	for name, raw := range map[string]string{"date_from": f.DateFrom, "date_to": f.DateTo} {
+		if raw == "" {
+			continue
+		}
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			v.Fail(name, "Noto'g'ri sana")
+			continue
+		}
+		if name == "date_from" {
+			a.dateFrom = pgtype.Date{Time: d, Valid: true}
+		} else {
+			a.dateTo = pgtype.Date{Time: d, Valid: true}
+		}
+	}
+	v.Check(sorts[f.Sort], "sort", "Noto'g'ri qiymat")
+	if f.Color != "" {
+		words := textnorm.ColourWords(f.Color)
+		v.Check(len(words) > 0, "color", "Noto'g'ri qiymat")
+		for _, w := range words {
+			a.colours = append(a.colours, `\m`+w+`\M`)
+		}
+	}
+	if err := v.Err(); err != nil {
+		return a, false, err
+	}
+	q := textnorm.Fold(f.Query)
+	if len([]rune(q)) > 100 {
+		q = string([]rune(q)[:100])
+	}
+	a.query = q
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	words := strings.Fields(q + " " + textnorm.Fold(f.Brand))
+	if len(words) > 8 {
+		words = words[:8]
+	}
+	for _, w := range words {
+		if len([]rune(w)) < 2 { // single letters would match nearly everything
+			continue
+		}
+		a.patterns = append(a.patterns, "%"+esc.Replace(w)+"%")
+	}
+	return a, true, nil
 }
 
 func (s *Service) Search(ctx context.Context, f Filter) (Page, error) {
@@ -449,36 +570,57 @@ func (s *Service) Search(ctx context.Context, f Filter) (Page, error) {
 		limit = pageSize
 	}
 	limit = min(limit, maxPage)
-	params := sqlc.ListPublicListingsParams{Lim: int32(limit + 1), Off: int32((page - 1) * limit)}
-	if f.Kind == KindLost || f.Kind == KindFound {
-		params.Kind = &f.Kind
+	a, ok, err := s.searchArgs(ctx, f)
+	if err != nil {
+		return Page{}, err
 	}
-	if f.Category != "" {
-		c, ok := s.cat.CategoryBySlug(ctx, f.Category)
-		if !ok {
-			return Page{Items: []Listing{}, Page: page}, nil
-		}
-		params.CategoryID = &c.ID
+	if !ok {
+		return Page{Items: []Listing{}, Page: page}, nil
 	}
-	if f.Region != "" {
-		r, ok := s.cat.RegionBySlug(ctx, f.Region)
-		if !ok {
-			return Page{Items: []Listing{}, Page: page}, nil
-		}
-		params.RegionID = &r.ID
+	sort := f.Sort
+	if sort == "relevance" && a.query == "" {
+		sort = "newest"
 	}
-	if q := squash(f.Query); q != "" {
-		if len([]rune(q)) > 100 {
-			q = string([]rune(q)[:100])
-		}
-		pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
-		params.Pattern = &pattern
-	}
-	rows, err := s.q.ListPublicListings(ctx, params)
+	rows, err := s.q.ListPublicListings(ctx, sqlc.ListPublicListingsParams{
+		Kind: a.kind, CategoryID: a.categoryID, RegionID: a.regionID, DateFrom: a.dateFrom, DateTo: a.dateTo,
+		Patterns: a.patterns, Colors: a.colours, Sort: sort, Query: a.query,
+		Lim: int32(limit + 1), Off: int32((page - 1) * limit),
+	})
 	if err != nil {
 		return Page{}, err
 	}
 	return s.page(ctx, nil, rows, page, limit)
+}
+
+// RegionCount is one bubble on the map view.
+type RegionCount struct {
+	Region RegionRef `json:"region"`
+	Lat    float64   `json:"lat"`
+	Lng    float64   `json:"lng"`
+	Count  int       `json:"count"`
+}
+
+// RegionCounts applies the search filters (except region) and counts
+// listings per region.
+func (s *Service) RegionCounts(ctx context.Context, f Filter) ([]RegionCount, error) {
+	f.Region = ""
+	a, ok, err := s.searchArgs(ctx, f)
+	if err != nil || !ok {
+		return []RegionCount{}, err
+	}
+	rows, err := s.q.CountPublicListingsByRegion(ctx, sqlc.CountPublicListingsByRegionParams{
+		Kind: a.kind, CategoryID: a.categoryID, DateFrom: a.dateFrom, DateTo: a.dateTo, Patterns: a.patterns, Colors: a.colours,
+	})
+	if err != nil {
+		return nil, err
+	}
+	lang := i18n.From(ctx)
+	out := make([]RegionCount, 0, len(rows))
+	for _, r := range rows {
+		reg := s.cat.Region(ctx, r.RegionID)
+		out = append(out, RegionCount{Region: RegionRef{ID: reg.ID, Slug: reg.Slug, Name: reg.Names.In(lang), Names: reg.Names}, Lat: reg.Lat, Lng: reg.Lng, Count: int(r.N)})
+	}
+	return out, nil
 }
 
 func (s *Service) Mine(ctx context.Context, p auth.Principal, page int) (Page, error) {

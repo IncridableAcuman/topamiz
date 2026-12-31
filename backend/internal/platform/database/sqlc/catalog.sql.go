@@ -44,7 +44,7 @@ func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
 }
 
 const listRegions = `-- name: ListRegions :many
-SELECT id, slug, name_uz, name_ru, name_en, sort_order FROM regions ORDER BY sort_order, id
+SELECT id, slug, name_uz, name_ru, name_en, sort_order, lat, lng FROM regions ORDER BY sort_order, id
 `
 
 func (q *Queries) ListRegions(ctx context.Context) ([]Region, error) {
@@ -63,6 +63,8 @@ func (q *Queries) ListRegions(ctx context.Context) ([]Region, error) {
 			&i.NameRu,
 			&i.NameEn,
 			&i.SortOrder,
+			&i.Lat,
+			&i.Lng,
 		); err != nil {
 			return nil, err
 		}

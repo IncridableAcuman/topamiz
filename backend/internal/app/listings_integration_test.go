@@ -191,9 +191,15 @@ func TestListingSearchFeed(t *testing.T) {
 	if n := count("?q=samsung"); n != 3 { // the brand field is searched too: all three active listings use it
 		t.Fatalf("q=samsung (brand): %d", n)
 	}
-	if n := count("?q=%25"); n != 1 { // literal "%" matches only the title containing it
-		t.Fatalf("q=%%: %d (wildcards must be escaped)", n)
+	// Punctuation is folded away, so "%" and "_" can never act as ILIKE
+	// wildcards: "%" alone is an empty query, "100%" searches for "100".
+	if n := count("?q=%25"); n != 3 {
+		t.Fatalf("q=%%: %d (punctuation-only query should not filter)", n)
 	}
+	if n := count("?q=100%25"); n != 1 {
+		t.Fatalf("q=100%%: %d", n)
+	}
+
 	if n := count("?category=unknown"); n != 0 {
 		t.Fatalf("unknown category: %d", n)
 	}

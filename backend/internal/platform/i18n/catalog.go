@@ -59,6 +59,8 @@ var catalog = map[string]entry{
 
 	// listings
 	"E'lon topilmadi":              {"Объявление не найдено", "Listing not found"},
+	"Moslik topilmadi":             {"Совпадение не найдено", "Match not found"},
+	"Juda ko'p qiymat":             {"Слишком много значений", "Too many values"},
 	"Bu e'lon sizga tegishli emas": {"Это объявление вам не принадлежит", "This listing does not belong to you"},
 	"Bugun juda ko'p e'lon joyladingiz. Ertaga qayta urinib ko'ring.": {"Сегодня вы разместили слишком много объявлений. Попробуйте завтра.", "You have posted too many listings today. Please try again tomorrow."},
 	"Bu e'lonni o'zgartirib bo'lmaydi":                                {"Это объявление нельзя изменить", "This listing cannot be changed"},

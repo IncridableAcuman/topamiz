@@ -12,11 +12,18 @@ import (
 
 type Querier interface {
 	AddListingImage(ctx context.Context, arg AddListingImageParams) (ListingImage, error)
+	// Takes due jobs; concurrent workers skip each other's rows.
+	ClaimMatchQueue(ctx context.Context, lim int32) ([]ClaimMatchQueueRow, error)
 	CloseListing(ctx context.Context, arg CloseListingParams) (Listing, error)
 	ConsumeOneTimeToken(ctx context.Context, arg ConsumeOneTimeTokenParams) (uuid.UUID, error)
 	CountListingImages(ctx context.Context, listingID uuid.UUID) (int32, error)
+	// Same filters as ListPublicListings, grouped for the map view.
+	CountPublicListingsByRegion(ctx context.Context, arg CountPublicListingsByRegionParams) ([]CountPublicListingsByRegionRow, error)
+	CountUnreadNotifications(ctx context.Context, userID uuid.UUID) (int32, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CreateListing(ctx context.Context, arg CreateListingParams) (Listing, error)
+	CreateMatchReport(ctx context.Context, arg CreateMatchReportParams) (int64, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) error
 	CreateOneTimeToken(ctx context.Context, arg CreateOneTimeTokenParams) (OneTimeToken, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
@@ -25,8 +32,14 @@ type Querier interface {
 	// Housekeeping: drop rows that can no longer be used or replay-checked.
 	DeleteExpiredAuthData(ctx context.Context) error
 	DeleteListingImage(ctx context.Context, arg DeleteListingImageParams) (ListingImage, error)
+	// Suggestions that no longer pass the threshold and nobody has acted on.
+	DeleteStaleMatches(ctx context.Context, arg DeleteStaleMatchesParams) error
+	EnqueueMatch(ctx context.Context, listingID uuid.UUID) error
 	GetListing(ctx context.Context, id uuid.UUID) (Listing, error)
+	// Public attributes only: private_details never reaches the matcher.
+	GetListingForMatch(ctx context.Context, id uuid.UUID) (GetListingForMatchRow, error)
 	GetListingImage(ctx context.Context, id uuid.UUID) (ListingImage, error)
+	GetMatch(ctx context.Context, id uuid.UUID) (Match, error)
 	GetPlatformSetting(ctx context.Context, key string) (PlatformSetting, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (GetRefreshTokenRow, error)
 	// Used on every authenticated request: the session must be live and the user active.
@@ -40,21 +53,34 @@ type Querier interface {
 	ListAuditLogsForTarget(ctx context.Context, arg ListAuditLogsForTargetParams) ([]AuditLog, error)
 	ListCategories(ctx context.Context) ([]Category, error)
 	ListImagesForListings(ctx context.Context, ids []uuid.UUID) ([]ListingImage, error)
+	ListListingsByIDs(ctx context.Context, ids []uuid.UUID) ([]Listing, error)
+	// Active listings of @kind in the given categories and date window.
+	ListMatchCandidates(ctx context.Context, arg ListMatchCandidatesParams) ([]ListMatchCandidatesRow, error)
+	ListMatchesForListings(ctx context.Context, arg ListMatchesForListingsParams) ([]Match, error)
+	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]Notification, error)
+	ListOwnerListingIDs(ctx context.Context, ownerID uuid.UUID) ([]uuid.UUID, error)
 	ListOwnerListings(ctx context.Context, arg ListOwnerListingsParams) ([]Listing, error)
 	ListPlatformSettings(ctx context.Context) ([]PlatformSetting, error)
-	// Active, unexpired listings for the public feed. `pattern` is an already
-	// escaped ILIKE pattern.
+	// Active, unexpired listings for the public feed. `patterns` are escaped
+	// ILIKE patterns over the folded search_text (every one must match);
+	// `colors` are word regexes (any may match).
 	ListPublicListings(ctx context.Context, arg ListPublicListingsParams) ([]Listing, error)
 	ListRegions(ctx context.Context) ([]Region, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	MarkEmailVerified(ctx context.Context, id uuid.UUID) (User, error)
+	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
+	// Pairs that no longer pass but were acted on: kept for history only.
+	MarkOutdatedMatches(ctx context.Context, arg MarkOutdatedMatchesParams) error
 	MarkRefreshTokenUsed(ctx context.Context, id uuid.UUID) (int64, error)
 	RehashUserPassword(ctx context.Context, arg RehashUserPasswordParams) error
 	// Reopens a closed listing or renews an expired one.
 	ReopenListing(ctx context.Context, arg ReopenListingParams) (Listing, error)
+	RetryMatch(ctx context.Context, arg RetryMatchParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	// Revokes every live session of a user, optionally keeping one (the caller's).
 	RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error)
+	SetFoundFeedback(ctx context.Context, arg SetFoundFeedbackParams) (Match, error)
+	SetLostFeedback(ctx context.Context, arg SetLostFeedbackParams) (Match, error)
 	SetUserLocale(ctx context.Context, arg SetUserLocaleParams) (User, error)
 	SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmailParams) (User, error)
 	SoftDeleteListing(ctx context.Context, id uuid.UUID) (int64, error)
@@ -66,6 +92,7 @@ type Querier interface {
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (User, error)
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (User, error)
+	UpsertMatch(ctx context.Context, arg UpsertMatchParams) (UpsertMatchRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

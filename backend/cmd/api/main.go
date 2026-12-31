@@ -14,6 +14,7 @@ import (
 
 	"github.com/topamiz/topamiz/backend/internal/app"
 	"github.com/topamiz/topamiz/backend/internal/identity"
+	"github.com/topamiz/topamiz/backend/internal/matching"
 	"github.com/topamiz/topamiz/backend/internal/platform/cache"
 	"github.com/topamiz/topamiz/backend/internal/platform/config"
 	"github.com/topamiz/topamiz/backend/internal/platform/database"
@@ -70,6 +71,11 @@ func run() error {
 		return err
 	}
 
+	weights, err := matching.ParseWeights(cfg.Matching.Weights)
+	if err != nil {
+		return err
+	}
+
 	application := app.New(app.Deps{
 		Log:            log,
 		Version:        version,
@@ -84,6 +90,9 @@ func run() error {
 		Limits:      ratelimit.NewRedisStore(rdb),
 		Storage:     store,
 		MediaSecret: cfg.Auth.JWTSecret,
+		Matching: matching.Config{
+			Weights: weights, MinScore: cfg.Matching.MinScore, EmailScore: cfg.Matching.EmailScore, AppBaseURL: cfg.AppBaseURL,
+		},
 		Mailer: mailer.NewSMTP(mailer.SMTPConfig{
 			Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From,
 		}),
@@ -94,6 +103,8 @@ func run() error {
 		Identity: identity.DefaultConfig(cfg.AppBaseURL, cfg.Auth.RefreshTTL, cfg.Auth.SessionMaxAge),
 		Cookie:   identity.CookieConfig{Secure: cfg.Auth.CookieSecure, Domain: cfg.Auth.CookieDomain},
 	})
+
+	go application.Matching.Run(ctx)
 
 	go runEvery(ctx, time.Hour, func() {
 		if err := application.Identity.CleanupExpired(ctx); err != nil {

@@ -1,6 +1,6 @@
 -- name: CreateListing :one
-INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO listings (owner_id, kind, title, description, category_id, region_id, place, occurred_on, color, brand, private_details, expires_at, search_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING *;
 
 -- name: GetListing :one
@@ -9,7 +9,7 @@ SELECT * FROM listings WHERE id = $1 AND deleted_at IS NULL;
 -- name: UpdateListing :one
 UPDATE listings
 SET title = $2, description = $3, category_id = $4, region_id = $5, place = $6,
-    occurred_on = $7, color = $8, brand = $9, private_details = $10
+    occurred_on = $7, color = $8, brand = $9, private_details = $10, search_text = $11
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 
@@ -28,17 +28,36 @@ RETURNING *;
 UPDATE listings SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: ListPublicListings :many
--- Active, unexpired listings for the public feed. `pattern` is an already
--- escaped ILIKE pattern.
+-- Active, unexpired listings for the public feed. `patterns` are escaped
+-- ILIKE patterns over the folded search_text (every one must match);
+-- `colors` are word regexes (any may match).
 SELECT * FROM listings
 WHERE status = 'active' AND deleted_at IS NULL AND expires_at > now()
   AND (sqlc.narg('kind')::text IS NULL OR kind = sqlc.narg('kind'))
   AND (sqlc.narg('category_id')::smallint IS NULL OR category_id = sqlc.narg('category_id'))
   AND (sqlc.narg('region_id')::smallint IS NULL OR region_id = sqlc.narg('region_id'))
-  AND (sqlc.narg('pattern')::text IS NULL OR title ILIKE sqlc.narg('pattern') OR description ILIKE sqlc.narg('pattern')
-       OR brand ILIKE sqlc.narg('pattern'))
-ORDER BY created_at DESC, id DESC
+  AND (sqlc.narg('date_from')::date IS NULL OR occurred_on >= sqlc.narg('date_from'))
+  AND (sqlc.narg('date_to')::date IS NULL OR occurred_on <= sqlc.narg('date_to'))
+  AND search_text ILIKE ALL(@patterns::text[])
+  AND (cardinality(@colors::text[]) = 0 OR search_text ~ ANY(@colors::text[]))
+ORDER BY
+  CASE WHEN @sort::text = 'relevance' THEN similarity(search_text, @query::text) END DESC NULLS LAST,
+  CASE WHEN @sort::text = 'oldest' THEN created_at END ASC,
+  CASE WHEN @sort::text = 'occurred' THEN occurred_on END DESC,
+  created_at DESC, id DESC
 LIMIT @lim OFFSET @off;
+
+-- name: CountPublicListingsByRegion :many
+-- Same filters as ListPublicListings, grouped for the map view.
+SELECT region_id, count(*)::int AS n FROM listings
+WHERE status = 'active' AND deleted_at IS NULL AND expires_at > now()
+  AND (sqlc.narg('kind')::text IS NULL OR kind = sqlc.narg('kind'))
+  AND (sqlc.narg('category_id')::smallint IS NULL OR category_id = sqlc.narg('category_id'))
+  AND (sqlc.narg('date_from')::date IS NULL OR occurred_on >= sqlc.narg('date_from'))
+  AND (sqlc.narg('date_to')::date IS NULL OR occurred_on <= sqlc.narg('date_to'))
+  AND search_text ILIKE ALL(@patterns::text[])
+  AND (cardinality(@colors::text[]) = 0 OR search_text ~ ANY(@colors::text[]))
+GROUP BY region_id;
 
 -- name: ListOwnerListings :many
 SELECT * FROM listings
@@ -63,3 +82,27 @@ RETURNING *;
 -- name: DeleteListingImage :one
 DELETE FROM listing_images WHERE id = $1 AND listing_id = $2
 RETURNING *;
+
+-- name: ListListingsByIDs :many
+SELECT * FROM listings WHERE id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+
+-- name: ListOwnerListingIDs :many
+SELECT id FROM listings WHERE owner_id = $1 AND deleted_at IS NULL;
+
+-- name: GetListingForMatch :one
+-- Public attributes only: private_details never reaches the matcher.
+SELECT id, owner_id, kind, status, title, description, place, category_id, region_id, occurred_on, color, brand,
+       expires_at, (deleted_at IS NULL)::boolean AS live
+FROM listings WHERE id = $1;
+
+-- name: ListMatchCandidates :many
+-- Active listings of @kind in the given categories and date window.
+SELECT id, owner_id, kind, status, title, description, place, category_id, region_id, occurred_on, color, brand,
+       expires_at, true::boolean AS live
+FROM listings
+WHERE kind = @kind AND status = 'active' AND deleted_at IS NULL AND expires_at > now()
+  AND id <> @exclude_id AND owner_id <> @exclude_owner
+  AND category_id = ANY(@categories::smallint[])
+  AND occurred_on BETWEEN @date_from AND @date_to
+ORDER BY created_at DESC
+LIMIT @lim;

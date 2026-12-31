@@ -186,6 +186,33 @@ func (s *Service) PublicProfiles(ctx context.Context, ids []uuid.UUID) (map[uuid
 	return out, nil
 }
 
+// Recipient is where and how to email a user. Only for server-side
+// notifications; never returned by an API.
+type Recipient struct {
+	Email    string
+	FullName string
+	Locale   string
+}
+
+// Recipients returns contact details for active users with a verified
+// email; others are absent from the map.
+func (s *Service) Recipients(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Recipient, error) {
+	out := make(map[uuid.UUID]Recipient, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.GetUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range rows {
+		if u.Status == auth.StatusActive && u.EmailVerifiedAt != nil {
+			out[u.ID] = Recipient{Email: u.Email, FullName: u.FullName, Locale: u.Locale}
+		}
+	}
+	return out, nil
+}
+
 // SetLocale stores the preferred language for emails and notifications.
 func (s *Service) SetLocale(ctx context.Context, p auth.Principal, locale string) (sqlc.User, error) {
 	v := validate.New()

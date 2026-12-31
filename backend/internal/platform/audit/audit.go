@@ -36,6 +36,7 @@ const (
 	ListingClosed           = "listing.closed"
 	ListingReopened         = "listing.reopened"
 	ListingDeleted          = "listing.deleted"
+	MatchReported           = "match.reported"
 )
 
 type Entry struct {

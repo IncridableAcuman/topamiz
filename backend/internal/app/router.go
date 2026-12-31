@@ -15,6 +15,8 @@ import (
 	"github.com/topamiz/topamiz/backend/internal/catalog"
 	"github.com/topamiz/topamiz/backend/internal/identity"
 	"github.com/topamiz/topamiz/backend/internal/listings"
+	"github.com/topamiz/topamiz/backend/internal/matching"
+	"github.com/topamiz/topamiz/backend/internal/notifications"
 	"github.com/topamiz/topamiz/backend/internal/platform/audit"
 	"github.com/topamiz/topamiz/backend/internal/platform/auth"
 	"github.com/topamiz/topamiz/backend/internal/platform/database/sqlc"
@@ -46,6 +48,7 @@ type Deps struct {
 	Cookie   identity.CookieConfig
 	// MediaSecret signs listing image URLs (derived from the JWT secret).
 	MediaSecret []byte
+	Matching    matching.Config
 	SyncEmail   bool // tests
 }
 
@@ -53,6 +56,7 @@ type Deps struct {
 type App struct {
 	Handler  http.Handler
 	Identity *identity.Service
+	Matching *matching.Service // Run in the background; tests call Drain
 }
 
 const maxBodyBytes = 1 << 20 // JSON bodies; upload handlers set their own limit.
@@ -69,10 +73,22 @@ func New(d Deps) *App {
 	usersSvc := users.NewService(d.Pool, d.Storage, rec, d.Log)
 	usersH := users.NewHandler(usersSvc, authn, d.Limits)
 	catalogSvc := catalog.NewService(sqlc.New(d.Pool))
-	listingsH := listings.NewHandler(listings.NewService(listings.Deps{
+	notificationsSvc := notifications.NewService(d.Pool)
+	matchQueue := matching.NewQueue()
+	listingsSvc := listings.NewService(listings.Deps{
 		Pool: d.Pool, Catalog: catalogSvc, Profiles: usersSvc, Storage: d.Storage, Audit: rec,
-		Limits: d.Limits, Secret: d.MediaSecret, Log: d.Log,
-	}), authn, d.Limits)
+		Limits: d.Limits, Secret: d.MediaSecret, Hook: matchQueue, Log: d.Log,
+	})
+	listingsH := listings.NewHandler(listingsSvc, authn, d.Limits)
+	matchCfg := d.Matching
+	if matchCfg.AppBaseURL == "" {
+		matchCfg.AppBaseURL = d.Identity.AppBaseURL
+	}
+	matchingSvc := matching.NewService(matching.Deps{
+		Pool: d.Pool, Queue: matchQueue, Listings: listingsSvc, Catalog: catalogSvc, Recipients: usersSvc,
+		Notifier: notificationsSvc, Mailer: d.Mailer, Limits: d.Limits, Audit: rec, Log: d.Log,
+		Config: matchCfg, SyncEmail: d.SyncEmail,
+	})
 
 	r := chi.NewRouter()
 	r.NotFound(httpx.NotFound)
@@ -108,8 +124,10 @@ func New(d Deps) *App {
 		usersH.Routes(r)
 		catalog.NewHandler(catalogSvc).Routes(r)
 		listingsH.Routes(r)
+		matching.NewHandler(matchingSvc, authn).Routes(r)
+		notifications.NewHandler(notificationsSvc, authn).Routes(r)
 	})
-	return &App{Handler: r, Identity: identitySvc}
+	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc}
 }
 
 type meta struct {
@@ -123,7 +141,7 @@ type meta struct {
 // metaHandler returns public, non-sensitive platform information used by
 // the frontend (region, currency, supported locales).
 func metaHandler(version string) http.HandlerFunc {
-	body := meta{Name: "TOPAMIZ", Version: version, Region: "UZ", Currency: "UZS", Locales: []string{"uz", "ru"}}
+	body := meta{Name: "TOPAMIZ", Version: version, Region: "UZ", Currency: "UZS", Locales: []string{"uz", "ru", "en"}}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, body)
 	}

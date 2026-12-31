@@ -32,6 +32,7 @@ const testOrigin = "http://localhost:5173"
 
 type env struct {
 	t     *testing.T
+	app   *App
 	srv   *httptest.Server
 	pool  *pgxpool.Pool
 	mail  *mailer.Capture
@@ -58,7 +59,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	if err := database.Migrate(ctx, pool, log); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, "TRUNCATE users, audit_logs CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE users, audit_logs, match_queue CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -76,7 +77,8 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	for _, o := range opts {
 		o(&d)
 	}
-	e.srv = httptest.NewServer(New(d).Handler)
+	e.app = New(d)
+	e.srv = httptest.NewServer(e.app.Handler)
 	t.Cleanup(e.srv.Close)
 	return e
 }
@@ -236,6 +238,14 @@ func (c *client) login(email, pw string) resp {
 func (e *env) setRole(email, role string) {
 	e.t.Helper()
 	if _, err := e.pool.Exec(context.Background(), "UPDATE users SET role=$2 WHERE email=$1", email, role); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// drainMatching runs queued matching jobs now (the worker is not started in tests).
+func (e *env) drainMatching() {
+	e.t.Helper()
+	if err := e.app.Matching.Drain(context.Background()); err != nil {
 		e.t.Fatal(err)
 	}
 }

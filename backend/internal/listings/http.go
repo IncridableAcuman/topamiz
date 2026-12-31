@@ -28,6 +28,7 @@ func NewHandler(svc *Service, authn *auth.Authenticator, limits ratelimit.Store)
 // Routes mounts listing endpoints under /api/v1.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/listings", h.search)
+	r.Get("/listings/stats/regions", h.regionStats)
 	r.With(h.authn.Optional).Get("/listings/{id}", h.get)
 	r.Get("/listing-images/{imageID}/{size}", h.image)
 
@@ -71,12 +72,31 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	res, err := h.svc.Search(r.Context(), Filter{Kind: q.Get("kind"), Category: q.Get("category"), Region: q.Get("region"), Query: q.Get("q"), Page: page, Limit: limit})
+	f := filterFrom(r)
+	f.Page, f.Limit = page, limit
+	res, err := h.svc.Search(r.Context(), f)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, res)
+}
+
+func filterFrom(r *http.Request) Filter {
+	q := r.URL.Query()
+	return Filter{
+		Kind: q.Get("kind"), Category: q.Get("category"), Region: q.Get("region"), Query: q.Get("q"),
+		DateFrom: q.Get("date_from"), DateTo: q.Get("date_to"), Color: q.Get("color"), Brand: q.Get("brand"), Sort: q.Get("sort"),
+	}
+}
+
+func (h *Handler) regionStats(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.RegionCounts(r.Context(), filterFrom(r))
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": res})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

@@ -54,6 +54,7 @@ type Listing struct {
 	DeletedAt      *time.Time `json:"deleted_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+	SearchText     string     `json:"search_text"`
 }
 
 type ListingImage struct {
@@ -65,6 +66,46 @@ type ListingImage struct {
 	Height    int32     `json:"height"`
 	Position  int16     `json:"position"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type Match struct {
+	ID            uuid.UUID `json:"id"`
+	LostID        uuid.UUID `json:"lost_id"`
+	FoundID       uuid.UUID `json:"found_id"`
+	Score         int16     `json:"score"`
+	Breakdown     []byte    `json:"breakdown"`
+	Algorithm     string    `json:"algorithm"`
+	Status        string    `json:"status"`
+	LostFeedback  *string   `json:"lost_feedback"`
+	FoundFeedback *string   `json:"found_feedback"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	Outdated      bool      `json:"outdated"`
+}
+
+type MatchQueue struct {
+	ListingID  uuid.UUID `json:"listing_id"`
+	EnqueuedAt time.Time `json:"enqueued_at"`
+	Attempts   int32     `json:"attempts"`
+}
+
+type MatchReport struct {
+	ID         uuid.UUID `json:"id"`
+	MatchID    uuid.UUID `json:"match_id"`
+	ReporterID uuid.UUID `json:"reporter_id"`
+	Reason     string    `json:"reason"`
+	Comment    string    `json:"comment"`
+	Score      int16     `json:"score"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type Notification struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"user_id"`
+	Kind      string     `json:"kind"`
+	Data      []byte     `json:"data"`
+	ReadAt    *time.Time `json:"read_at"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 type OneTimeToken struct {
@@ -95,12 +136,14 @@ type RefreshToken struct {
 }
 
 type Region struct {
-	ID        int16  `json:"id"`
-	Slug      string `json:"slug"`
-	NameUz    string `json:"name_uz"`
-	NameRu    string `json:"name_ru"`
-	NameEn    string `json:"name_en"`
-	SortOrder int16  `json:"sort_order"`
+	ID        int16   `json:"id"`
+	Slug      string  `json:"slug"`
+	NameUz    string  `json:"name_uz"`
+	NameRu    string  `json:"name_ru"`
+	NameEn    string  `json:"name_en"`
+	SortOrder int16   `json:"sort_order"`
+	Lat       float64 `json:"lat"`
+	Lng       float64 `json:"lng"`
 }
 
 type Session struct {

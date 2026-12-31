@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -40,9 +41,20 @@ type Category struct {
 }
 
 type Region struct {
-	ID    int16  `json:"id"`
-	Slug  string `json:"slug"`
-	Names Names  `json:"names"`
+	ID    int16   `json:"id"`
+	Slug  string  `json:"slug"`
+	Names Names   `json:"names"`
+	Lat   float64 `json:"lat"`
+	Lng   float64 `json:"lng"`
+}
+
+// DistanceKm is the great-circle distance between two region centres.
+func DistanceKm(a, b Region) float64 {
+	const r = 6371.0
+	rad := math.Pi / 180
+	dLat, dLng := (b.Lat-a.Lat)*rad, (b.Lng-a.Lng)*rad
+	h := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(a.Lat*rad)*math.Cos(b.Lat*rad)*math.Sin(dLng/2)*math.Sin(dLng/2)
+	return 2 * r * math.Asin(math.Sqrt(h))
 }
 
 // Service caches the (rarely changing) reference tables in memory.
@@ -88,7 +100,7 @@ func (s *Service) load(ctx context.Context) error {
 		s.catByID[v.ID], s.catBySlug[v.Slug] = v, v
 	}
 	for _, r := range rs {
-		v := Region{ID: r.ID, Slug: r.Slug, Names: Names{r.NameUz, r.NameRu, r.NameEn}}
+		v := Region{ID: r.ID, Slug: r.Slug, Names: Names{r.NameUz, r.NameRu, r.NameEn}, Lat: r.Lat, Lng: r.Lng}
 		s.regions = append(s.regions, v)
 		s.regByID[v.ID], s.regBySlug[v.Slug] = v, v
 	}
