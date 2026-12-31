@@ -10,6 +10,7 @@ import { UserAvatar } from '@/features/auth/user-avatar'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
 import { NAV_ITEMS } from './nav-items'
+import { ThemeSegmented, ThemeToggle } from '@/features/theme/theme-toggle'
 import { UserMenu } from './user-menu'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -39,7 +40,8 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="ml-auto hidden items-center gap-3 md:flex">
+        <div className="ml-auto hidden items-center gap-2 md:flex">
+          <ThemeToggle />
           <Link to="/post" className={cn(buttonVariants({ size: 'lg' }), 'px-3.5')}>
             <Plus aria-hidden /> E'lon berish
           </Link>
@@ -71,6 +73,7 @@ export function SiteHeader() {
               ))}
             </nav>
             <div className="mt-auto flex flex-col gap-2 p-4">
+              <ThemeSegmented />
               {user && (
                 <Link to="/account" onClick={() => setOpen(false)} className="mb-2 flex items-center gap-3 rounded-xl border border-border p-3">
                   <UserAvatar user={user} className="size-10" />

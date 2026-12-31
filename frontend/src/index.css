@@ -109,12 +109,12 @@
     --popover-foreground: oklch(0.985 0 0);
     --primary: oklch(0.72 0.11 182);
     --primary-foreground: oklch(0.2 0.03 200);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.27 0.02 200);
+    --secondary-foreground: oklch(0.95 0.01 185);
+    --muted: oklch(0.25 0.015 215);
+    --muted-foreground: oklch(0.72 0.015 210);
+    --accent: oklch(0.3 0.04 70);
+    --accent-foreground: oklch(0.92 0.05 75);
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
@@ -188,6 +188,14 @@
     0% { transform: scale(0.4); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
 }
+
+/* Theme switch: circular reveal (see switch-theme.ts). */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+.dark { color-scheme: dark; }
 
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after {
