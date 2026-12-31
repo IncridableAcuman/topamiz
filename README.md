@@ -1,0 +1,37 @@
+# TOPAMIZ
+
+**Yo'qotdingizmi? Topamiz.** — yo'qolgan buyumlarni egasiga xavfsiz qaytarish platformasi (O'zbekiston).
+
+Stack: Go (Chi, pgx, sqlc, Goose) · PostgreSQL · Redis · React + Vite + TypeScript · Tailwind CSS · shadcn/ui · TanStack Query.
+
+## Tez boshlash
+
+Talablar: Go 1.26+, Node 24+, Docker.
+
+```bash
+cp .env.example .env               # kerak bo'lsa o'zgartiring
+make up                            # PostgreSQL (5433), Redis (6380), MinIO (9000/9001)
+make api                           # API: http://localhost:8080  (migrationlar avtomatik)
+cd frontend && npm install && npm run dev   # Web: http://localhost:5173
+```
+
+Tekshirish: `curl localhost:8080/readyz` → `{"status":"ok",...}`.
+
+Docker ichida API ham: `docker compose --profile full up --build`.
+
+## Buyruqlar
+
+| Buyruq | Vazifasi |
+|--------|----------|
+| `make test` | Backend + frontend testlari |
+| `make sqlc` | `queries/*.sql` dan Go kodini qayta generatsiya qilish |
+| `cd frontend && npm run test:e2e` | Playwright E2E |
+
+Yangi migration: `backend/migrations/0000N_nom.sql` (Goose formati) — API ishga tushganda qo'llanadi.
+
+## Hujjatlar
+
+- [Arxitektura](docs/ARCHITECTURE.md)
+- [Product Owner qarorlari](docs/DECISIONS.md)
+- [Bosqichlar rejasi](docs/ROADMAP.md)
+- API: [`backend/api/openapi.yaml`](backend/api/openapi.yaml)

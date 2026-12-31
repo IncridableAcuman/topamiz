@@ -26,7 +26,7 @@ export function SiteHeader() {
 
         <nav aria-label="Asosiy menyu" className="ml-6 hidden items-center gap-1 md:flex">
           {NAV_ITEMS.map((item) => (
-            <NavLink key={item.to} to={item.to} className={navLinkClass} end>
+            <NavLink key={item.to} to={item.to} className={(s) => navLinkClass({ isActive: s.isActive && !item.to.includes('#') })} end>
               {item.label}
             </NavLink>
           ))}
@@ -52,7 +52,7 @@ export function SiteHeader() {
             </SheetHeader>
             <nav aria-label="Mobil menyu" className="flex flex-col gap-1 px-4">
               {NAV_ITEMS.map((item) => (
-                <NavLink key={item.to} to={item.to} className={navLinkClass} onClick={() => setOpen(false)} end>
+                <NavLink key={item.to} to={item.to} className={(s) => navLinkClass({ isActive: s.isActive && !item.to.includes('#') })} onClick={() => setOpen(false)} end>
                   {item.label}
                 </NavLink>
               ))}

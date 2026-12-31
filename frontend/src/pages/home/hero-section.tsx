@@ -78,7 +78,7 @@ function HeroSearch() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Masalan: qora iPhone, pasport, kalit…"
+            placeholder="Masalan: qora iPhone, pasport"
             className="h-11 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
           />
         </label>
