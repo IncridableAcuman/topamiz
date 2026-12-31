@@ -16,7 +16,8 @@
 | Mavzu | Nima kerak | Bosqich |
 |-------|-----------|---------|
 | Payout / qonuniy model | Topuvchiga pul o'tkazish: Payme'da payout/split imkoniyati bormi, platforma pulni ushlab turishi yuridik jihatdan mumkinmi (D6). Shartnoma va yurist xulosasi kerak. | Haqiqiy pul yoqilishidan oldin |
-| Minimal komissiya | 10% (D5) dan tashqari minimal summa kerakmi (kichik mukofotlarda provayder xarajati). | Phase 5 |
+| Minimal komissiya | 10% (D5) dan tashqari minimal summa kerakmi (kichik mukofotlarda provayder xarajati). Hozir minimal mukofot 1 000 so'm. | Haqiqiy pul yoqilishidan oldin |
+| Fiskalizatsiya | Payme cheki uchun IKPU kodi, QQS stavkasi va kim nomidan chek beriladi (platforma xizmati yoki mukofot). | Haqiqiy pul yoqilishidan oldin |
 | Shaxsiy ma'lumotlar | O'zbekiston "Shaxsga doir ma'lumotlar to'g'risida"gi qonuniga muvofiqlik, ma'lumotlarni lokal saqlash talabi (hosting joyi). | Phase 8 dan oldin |
 | SMS provayderi | Telefonni tasdiqlash va SMS xabarnomalar (Eskiz, Play Mobile...). Telefon hozir ixtiyoriy va tasdiqlanmagan. | Phase 1 → kutilmoqda |
 | Production email | SMTP provayderi va `topamiz.uz` domeni uchun SPF/DKIM. Kod SMTP orqali ishlaydi; dev'da Mailpit. | Phase 8 dan oldin |
@@ -43,3 +44,7 @@
 | T16 | 2026-12-31 | E'lonning `private_details` hozircha shifrlanmagan (faqat API'da yashirin) | Mavjud ma'lumotlarni ko'chirish va qidiruvga ta'sirini alohida rejalashtirish kerak; Phase 8 dan oldin bajariladi. |
 | T17 | 2026-12-31 | Ariza muddatlari: ko'rib chiqish 14 kun, javob 7 kun; moderator ko'rishi audit qilinadi | Arizalar cheksiz osilib qolmasligi uchun; muddat o'tsa `expired` va ikki tomon xabardor. Moderator javoblarni faqat nizo yoki flagged sabab bilan ochadi va har ochish jurnalga yoziladi. |
 | T18 | 2026-12-31 | `RATE_LIMIT_MULTIPLIER` faqat E2E uchun (production'da 1 dan boshqasi rad etiladi) | To'liq E2E bitta IP dan ko'p akkaunt ochadi; limitlarni kodda o'chirish o'rniga sinovda kengaytiriladi. |
+| T19 | 2026-12-31 | Payme adapteri `payments.Provider` + `payments.Ledger` orqali; callback har chaqiriqni bitta DB tranzaksiyada, Payme ID bo'yicha idempotent bajaradi | Click/Uzum keyin shu interfeys bilan qo'shiladi; qayta yuborilgan callback ikki marta pul hisoblamaydi. Faqat `PerformTransaction` to'lovni `paid` qiladi. |
+| T20 | 2026-12-31 | Refund: platforma `refund_requested` belgilaydi, pulni xodim Payme kabinetida qaytaradi, `refunded` faqat Payme callback'idan | Merchant API'da platforma tomonidan refund boshlash metodi yo'q; holat provayder tasdig'isiz o'zgarmaydi. |
+| T21 | 2026-12-31 | Komissiya `(amount × bps + 5000) / 10000` (half-up, butun tiyin), kelishuvda qotiriladi; limitlar 1 000 – 50 000 000 so'm, butun so'm, ≤10 taklif, komissiya ≤30% | Tiyin aniqligi saqlanadi, topuvchi kelishuv paytida aniq summani ko'radi; stavka o'zgarishi eski kelishuvlarga ta'sir qilmaydi. |
+| T22 | 2026-12-31 | Karta raqami: Luhn + ma'lum IIN prefiksi (Uzcard, Humo, Visa, Mastercard, Mir, UnionPay, JCB) va butun raqam guruhlari; maxfiy javoblarda faqat karta tekshiriladi | Noto'g'ri bloklashni kamaytiradi (IMEI, seriya raqamlari). D7 ni amalga oshiradi. |

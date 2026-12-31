@@ -141,9 +141,33 @@ topuvchi: found e'lon + maxfiy savollar (≤5) ──▶ ega: claim-eligibility 
 - Nizolar: faqat qaror qilingan arizaga, bittadan ochiq; tavsifni faqat ochgan tomon va moderator ko'radi.
   Moderator: `investigate` → `resolve` (`upheld` / `overturned` — qaror teskari / `dismissed`), ikki tomon xabardor.
 
+## Mukofot va to'lov (Phase 5, `internal/rewards`, `internal/payments`)
+
+```
+tasdiqlangan ariza ──▶ ega taklif ──▶ topuvchi qarshi taklif ⇄ (≤10 raund) ──▶ qabul (komissiya qotiriladi) ──▶ to'lov
+                  └──▶ topuvchi "bepul qaytaraman" (free)          ega bekor qiladi (cancelled) ◀──┘
+to'lov: POST /claims/{id}/reward/payments ──▶ Payme checkout ──▶ Payme JSON-RPC callback ──▶ Ledger.Paid
+```
+
+- Kelishuv holatlari: `negotiating` → `agreed` → `paid` | `free` | `cancelled` | `refunded`. Summa butun so'm,
+  1 000 – 50 000 000 so'm; `amount = commission + finder_amount`. Komissiya `platform_settings.reward.commission_bps`
+  (standart 1000 = 10%, admin o'zgartiradi, audit), kelishuv paytida qotiriladi, yaxlitlash half-up.
+- `payments.Provider` (checkout URL) va `payments.Ledger` (Payable/Paid/Cancelled/Refunded) — provayder adapteri
+  modul jadvallariga tegmaydi. Payme adapteri (`internal/payments/payme`): Basic auth (constant-time), har chaqiriq
+  bitta tranzaksiyada, Payme ID bo'yicha idempotent, 12 soat timeout (reason 4). To'lov muvaffaqiyati faqat
+  `PerformTransaction` dan — frontend faqat holatni so'raydi.
+- To'langach: `payout_status = pending_payout` (D6 — pul harakati simulyatsiya qilinmaydi). Nizo ochilsa `on_hold`,
+  yopilsa qaytadi. Ariza teskari qilinsa: to'lanmagan kelishuv bekor, to'langani `refund_requested`.
+  Refund: xodim Payme kabinetida qaytaradi, Payme `CancelTransaction` (state -2) → `refunded`.
+- `PAYMENTS_MODE`: `disabled` (standart; UI "to'lov yoqilmagan" deydi) yoki `sandbox` (`PAYME_*` majburiy,
+  production checkout URL rad etiladi). `live` hali rad etiladi.
+- Karta/telefon himoyasi (`platform/contactguard`, D7): Luhn-valid 16–19 raqamli karta (ma'lum IIN prefiksi bilan)
+  va +998/operator kodli telefonlar e'lon, ariza, izoh va nizo matnlarida 422 bilan rad etiladi; maxfiy javoblarda
+  faqat karta (IMEI kabi raqamlar ruxsat).
+
 ## Bildirishnomalar (`internal/notifications`)
 
-- `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`.
+- `notifications` jadvali (`kind`, `data` jsonb, `read_at`): `match.new`, `claim.*`, `dispute.*`, `reward.*`, `payment.*`.
 - UI 60 soniyada `unread-count` ni so'raydi; WebSocket Phase 6 da.
 
 ## Tillar

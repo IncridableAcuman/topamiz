@@ -20,6 +20,7 @@ Tekshirish: `curl localhost:8080/readyz` → `{"status":"ok",...}`.
 - Emaillar (tasdiqlash, parol tiklash) dev'da **Mailpit**'ga tushadi: http://localhost:8025. `.env` da haqiqiy SMTP berilsa, `make api` haqiqiy xat yuboradi; E2E esa (`make api-e2e`) har doim Mailpit'dan foydalanadi.
 - Matching API ichidagi fon worker'da ishlaydi (alohida jarayon kerak emas). Og'irliklar va chegaralar: `.env` dagi `MATCH_WEIGHTS`, `MATCH_MIN_SCORE` (taklif, default 50), `MATCH_EMAIL_SCORE` (email, default 70). Noto'g'ri `MATCH_WEIGHTS` bo'lsa API ishga tushmaydi.
 - Egalik arizalari javoblari shifrlanadi: production'da `DATA_ENCRYPTION_KEY` majburiy (`openssl rand -base64 32`, secret manager'da saqlang — yo'qolsa javoblarni ochib bo'lmaydi). Dev'da bo'sh qoldirilsa kalit `JWT_SECRET` dan hosil qilinadi. Muddatlar: `CLAIM_REVIEW_TTL`, `CLAIM_ANSWER_TTL`.
+- To'lovlar standart holatda o'chiq (`PAYMENTS_MODE=disabled`). Payme sandbox uchun `PAYMENTS_MODE=sandbox`, `PAYME_MERCHANT_ID`, `PAYME_KEY` (sandbox kabinetidan; `.env` da saqlang, commit qilmang). Callback: `POST /api/v1/payments/payme`. Haqiqiy pul (`live`) hali yoqilmagan — DECISIONS D4/D6.
 - Birinchi administrator: ro'yxatdan o'ting, so'ng `make admin EMAIL=siz@example.uz`
 
 Docker ichida API ham: `docker compose --profile full up --build`.

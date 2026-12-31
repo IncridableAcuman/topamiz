@@ -7,8 +7,8 @@
 | Phase 2 | Lost & Found e'lonlari, kategoriyalar, rasmlar, hududlar; 3 til (uz/ru/en), light/dark/system | ✅ Bajarildi |
 | Phase 3 | Qidiruv va matching engine (tushuntiriladigan ball), bildirishnomalar | ✅ Bajarildi |
 | Phase 4 | Claims va egalikni tasdiqlash, dispute | ✅ Bajarildi |
-| Phase 5 | Mukofot kelishuvi va to'lov (provayder adapteri) — PO qarori kerak | ⏳ Keyingi |
-| Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | |
+| Phase 5 | Mukofot kelishuvi va to'lov: Payme sandbox, 10% komissiya, refund, karta raqami himoyasi | ✅ Bajarildi (sandbox) |
+| Phase 6 | Yopiq chat (WebSocket) va topshirish kodi | ⏳ Keyingi |
 | Phase 7 | Admin panel va moderatsiya | |
 | Phase 8 | Production readiness | |
 
@@ -47,3 +47,16 @@ to'lov majburiy emas (D3).
 - Dalil sifatida rasm/chek yuklash — keyinroq (hozir faqat matn).
 - Belgilangan (flagged) arizalar va nizolar uchun to'liq admin panel, tayinlash (assignee) UI — Phase 7.
 - Ariza muddati tugashidan oldin eslatma emaili — keyinroq.
+
+## Phase 5 dan qolganlar
+
+- **Haqiqiy pul** (`PAYMENTS_MODE=live`) — Payme shartnomasi, merchant kabineti va yuridik tasdiqdan keyin;
+  kod hozir `live` ni rad etadi (D4).
+- **Payout** — topuvchi ulushi `pending_payout` da turadi; qonuniy model tasdiqlangach (D6, kutilayotgan qaror).
+- Fiskalizatsiya: `CheckPerformTransaction` javobida `detail` (IKPU, QQS) — Payme shartnomasi bilan birga.
+- Click va Uzum adapterlari (`payments.Provider` interfeysi tayyor).
+- To'lov paytida nizo ochilsa yangi to'lov avtomatik `on_hold` ga o'tmaydi (faqat mavjud `pending_payout`) — kichik holat.
+- Minimal komissiya qarori (kutilayotgan qarorlar jadvalida).
+- Leaflet + OSM xarita (D8) — hali amalga oshirilmagan; Phase 6 bilan yoki alohida.
+- To'lov va mukofot email xabarnomalari — hozir faqat ilova ichida.
+- Karta/telefon himoyasi (D7) chatga ham qo'llanadi — Phase 6.
