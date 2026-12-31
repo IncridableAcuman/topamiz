@@ -23,7 +23,12 @@ var (
 	ErrDimensions  = errors.New("imaging: image dimensions out of range")
 )
 
-const maxPixels = 40_000_000 // guards against decompression bombs
+// maxPixels guards against decompression bombs: 24 MP decodes to ~96 MB
+// (RGBA), ~192 MB for a 16-bit PNG. decodeSlots bounds how many decodes run
+// at once, so concurrent uploads cannot multiply that past the instance's RAM.
+const maxPixels = 24_000_000
+
+var decodeSlots = make(chan struct{}, 2)
 
 var allowed = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
 
@@ -80,6 +85,8 @@ func Process(r io.Reader, opts Options, variants []Variant) ([]Output, error) {
 	if cfg.Width < opts.MinSide || cfg.Height < opts.MinSide || cfg.Width*cfg.Height > maxPixels {
 		return nil, ErrDimensions
 	}
+	decodeSlots <- struct{}{}
+	defer func() { <-decodeSlots }()
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, ErrUnsupported

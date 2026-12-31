@@ -188,11 +188,26 @@ func (s *Service) StaffGet(ctx context.Context, p auth.Principal, id uuid.UUID) 
 	if err != nil {
 		return StaffDispute{}, err
 	}
+	if err := s.notParty(ctx, s.q, p, d.ClaimID); err != nil {
+		return StaffDispute{}, err
+	}
 	if err := s.Audit.Record(ctx, s.q, audit.Entry{ActorID: audit.Ptr(p.UserID), Action: audit.ClaimViewedByStaff, TargetType: "claim", TargetID: d.ClaimID.String(),
 		Metadata: map[string]any{"dispute_id": d.ID}}); err != nil {
 		return StaffDispute{}, err
 	}
 	return s.staffDispute(ctx, d)
+}
+
+// notParty refuses staff who are the claimant or the finder of the claim.
+func (s *Service) notParty(ctx context.Context, q *sqlc.Queries, p auth.Principal, claimID uuid.UUID) error {
+	c, err := q.GetClaim(ctx, claimID)
+	if err != nil {
+		return err
+	}
+	if c.ClaimantID == p.UserID || c.FinderID == p.UserID {
+		return auth.ErrOwnCase
+	}
+	return nil
 }
 
 // StaffFlagged lists claims with fraud signals for review.
@@ -212,6 +227,9 @@ func (s *Service) staffMutate(ctx context.Context, p auth.Principal, id uuid.UUI
 			return ErrDisputeNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := s.notParty(ctx, q, p, cur.ClaimID); err != nil {
 			return err
 		}
 		if cur.Status != DisputeOpen && cur.Status != DisputeInvestigating {

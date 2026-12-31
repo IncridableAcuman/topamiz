@@ -154,6 +154,9 @@ func (s *Service) StaffReport(ctx context.Context, p auth.Principal, id uuid.UUI
 	if err != nil {
 		return StaffReportDetail{}, err
 	}
+	if roleIn(c, p.UserID) != "" {
+		return StaffReportDetail{}, auth.ErrOwnCase
+	}
 	around, err := s.q.MessagesAround(ctx, sqlc.MessagesAroundParams{ConversationID: c.ID, MessageID: m.ID})
 	if err != nil {
 		return StaffReportDetail{}, err
@@ -193,6 +196,13 @@ func (s *Service) ReviewReport(ctx context.Context, p auth.Principal, id uuid.UU
 		if r.Status != ReportOpen {
 			return ErrWrongState
 		}
+		if m, err := q.GetMessage(ctx, r.MessageID); err != nil {
+			return err
+		} else if c, err := q.GetConversation(ctx, m.ConversationID); err != nil {
+			return err
+		} else if roleIn(c, p.UserID) != "" {
+			return auth.ErrOwnCase
+		}
 		n, err := q.ReviewMessageReports(ctx, sqlc.ReviewMessageReportsParams{Status: outcome, ReviewedBy: &p.UserID, MessageID: r.MessageID})
 		if err != nil {
 			return err
@@ -222,6 +232,9 @@ func (s *Service) StaffConversation(ctx context.Context, p auth.Principal, claim
 	}
 	if err != nil {
 		return StaffConversation{}, err
+	}
+	if roleIn(c, p.UserID) != "" {
+		return StaffConversation{}, auth.ErrOwnCase
 	}
 	rows, err := s.q.ListAllMessages(ctx, c.ID)
 	if err != nil {

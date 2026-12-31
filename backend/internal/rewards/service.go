@@ -162,6 +162,9 @@ func (s *Service) mutate(ctx context.Context, p auth.Principal, claimID uuid.UUI
 		return View{}, ErrNotApproved
 	}
 	err = database.WithTx(ctx, s.Pool, func(q *sqlc.Queries) error {
+		if err := claims.LockApproved(ctx, q, c.ID); err != nil {
+			return err
+		}
 		if create {
 			if _, err := q.CreateAgreement(ctx, sqlc.CreateAgreementParams{ClaimID: c.ID, OwnerID: c.ClaimantID, FinderID: c.FinderID}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err

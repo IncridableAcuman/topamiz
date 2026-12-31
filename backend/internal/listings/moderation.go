@@ -182,6 +182,9 @@ func (s *Service) Remove(ctx context.Context, p auth.Principal, id uuid.UUID, re
 	if err := v.Err(); err != nil {
 		return StaffListing{}, err
 	}
+	if err := s.notOwner(ctx, p, id); err != nil {
+		return StaffListing{}, err
+	}
 	err := database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		row, err := q.RemoveListing(ctx, sqlc.RemoveListingParams{ID: id, RemovedReason: &reason, RemovedNote: optionalText(note)})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -216,6 +219,9 @@ func (s *Service) Remove(ctx context.Context, p auth.Principal, id uuid.UUID, re
 
 // Restore undoes a removal (moderator, audited); matching runs again.
 func (s *Service) Restore(ctx context.Context, p auth.Principal, id uuid.UUID) (StaffListing, error) {
+	if err := s.notOwner(ctx, p, id); err != nil {
+		return StaffListing{}, err
+	}
 	err := database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		row, err := q.RestoreListing(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -245,6 +251,9 @@ func (s *Service) Restore(ctx context.Context, p auth.Principal, id uuid.UUID) (
 
 // DismissReports closes the open reports on a listing without action.
 func (s *Service) DismissReports(ctx context.Context, p auth.Principal, id uuid.UUID) (StaffListing, error) {
+	if err := s.notOwner(ctx, p, id); err != nil {
+		return StaffListing{}, err
+	}
 	err := database.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
 		n, err := q.ReviewListingReports(ctx, sqlc.ReviewListingReportsParams{Status: ReportDismissed, ReviewedBy: &p.UserID, ListingID: id})
 		if err != nil || n == 0 {
@@ -257,6 +266,21 @@ func (s *Service) DismissReports(ctx context.Context, p auth.Principal, id uuid.
 		return StaffListing{}, err
 	}
 	return s.StaffGet(ctx, id)
+}
+
+// notOwner refuses moderators acting on their own listing.
+func (s *Service) notOwner(ctx context.Context, p auth.Principal, id uuid.UUID) error {
+	row, err := s.q.GetListing(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if row.OwnerID == p.UserID {
+		return auth.ErrOwnCase
+	}
+	return nil
 }
 
 type Stats struct {

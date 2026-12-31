@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -54,17 +55,18 @@ func DefaultConfig(appBaseURL string, refreshTTL, sessionMaxAge time.Duration) C
 }
 
 type Service struct {
-	pool   *pgxpool.Pool
-	q      *sqlc.Queries
-	hasher *password.Hasher
-	issuer *token.Issuer
-	mail   mailer.Mailer
-	limits ratelimit.Store
-	audit  *audit.Recorder
-	cfg    Config
-	log    *slog.Logger
-	now    func() time.Time
-	sendBg func(func()) // runs email sends; synchronous in tests
+	pool       *pgxpool.Pool
+	q          *sqlc.Queries
+	hasher     *password.Hasher
+	issuer     *token.Issuer
+	mail       mailer.Mailer
+	limits     ratelimit.Store
+	audit      *audit.Recorder
+	cfg        Config
+	log        *slog.Logger
+	now        func() time.Time
+	sendBg     func(func()) // runs email sends; synchronous in tests
+	onVerified func(ctx context.Context, q *sqlc.Queries, u sqlc.User) error
 }
 
 type Deps struct {
@@ -78,12 +80,14 @@ type Deps struct {
 	Config Config
 	// SyncEmail sends emails inline instead of in a goroutine (tests).
 	SyncEmail bool
+	// OnVerified runs inside the email-verification transaction (bootstrap admins).
+	OnVerified func(ctx context.Context, q *sqlc.Queries, u sqlc.User) error
 }
 
 func NewService(d Deps) *Service {
 	s := &Service{
 		pool: d.Pool, q: sqlc.New(d.Pool), hasher: d.Hasher, issuer: d.Issuer, mail: d.Mailer,
-		limits: d.Limits, audit: d.Audit, cfg: d.Config, log: d.Log, now: time.Now,
+		limits: d.Limits, audit: d.Audit, cfg: d.Config, log: d.Log, now: time.Now, onVerified: d.OnVerified,
 	}
 	if d.SyncEmail {
 		s.sendBg = func(f func()) { f() }
@@ -186,19 +190,32 @@ type LoginInput struct {
 
 func (s *Service) Login(ctx context.Context, in LoginInput) (*Tokens, error) {
 	email := validate.NormalizeEmail(in.Email)
-	if email == "" || in.Password == "" || len(in.Password) > validate.PasswordMax {
+	if email == "" || in.Password == "" || utf8.RuneCountInString(in.Password) > validate.PasswordMax {
 		return nil, ErrInvalidCredentials
 	}
 
-	failKey := "login-fail:" + email
-	if n, _, err := s.limits.Count(ctx, failKey); err == nil && n >= s.cfg.MaxLoginFailures {
+	// The lockout is per (email, IP): a stranger guessing from elsewhere
+	// cannot lock the real owner out. A much higher per-email ceiling still
+	// stops a distributed guess. Without the counter store, login is refused
+	// rather than left unprotected.
+	failKey := "login-fail:" + email + ":" + httpx.ClientFrom(ctx).IP
+	globalKey := "login-fail:" + email
+	n, _, err := s.limits.Count(ctx, failKey)
+	if err != nil {
+		return nil, ErrAuthUnavailable
+	}
+	g, _, err := s.limits.Count(ctx, globalKey)
+	if err != nil {
+		return nil, ErrAuthUnavailable
+	}
+	if n >= s.cfg.MaxLoginFailures || g >= s.cfg.MaxLoginFailures*globalLockoutFactor {
 		return nil, ErrLoginLocked
 	}
 
 	u, err := s.q.GetUserByEmail(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.hasher.DummyVerify(in.Password)
-		s.recordFailure(ctx, failKey, nil)
+		s.recordFailure(ctx, failKey, globalKey, nil)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -207,7 +224,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*Tokens, error) {
 
 	needsRehash, err := s.hasher.Verify(in.Password, u.PasswordHash)
 	if err != nil {
-		s.recordFailure(ctx, failKey, &u.ID)
+		s.recordFailure(ctx, failKey, globalKey, &u.ID)
 		return nil, ErrInvalidCredentials
 	}
 	// Status is revealed only after the password is proven, so it does not
@@ -240,7 +257,11 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*Tokens, error) {
 	return &t.Tokens, nil
 }
 
-func (s *Service) recordFailure(ctx context.Context, key string, userID *uuid.UUID) {
+// globalLockoutFactor: failures per email from all IPs before everyone is locked out.
+const globalLockoutFactor = 10
+
+func (s *Service) recordFailure(ctx context.Context, key, globalKey string, userID *uuid.UUID) {
+	_, _, _ = s.limits.Hit(ctx, globalKey, s.cfg.LockoutWindow)
 	n, _, err := s.limits.Hit(ctx, key, s.cfg.LockoutWindow)
 	if err != nil {
 		s.log.WarnContext(ctx, "login failure counter unavailable", "err", err)
@@ -412,7 +433,13 @@ func (s *Service) VerifyEmail(ctx context.Context, raw string) (sqlc.User, error
 		if u, err = q.MarkEmailVerified(ctx, uid); err != nil {
 			return err
 		}
-		return s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(uid), Action: audit.AuthEmailVerified, TargetType: "user", TargetID: uid.String()})
+		if err := s.audit.Record(ctx, q, audit.Entry{ActorID: audit.Ptr(uid), Action: audit.AuthEmailVerified, TargetType: "user", TargetID: uid.String()}); err != nil {
+			return err
+		}
+		if s.onVerified != nil {
+			return s.onVerified(ctx, q, u)
+		}
+		return nil
 	})
 	return u, err
 }

@@ -18,6 +18,7 @@ var (
 	ErrItemClaimed     = httpx.NewError(http.StatusConflict, "item_claimed", "Bu buyum bo'yicha ariza allaqachon tasdiqlangan")
 	ErrWrongState      = httpx.NewError(http.StatusConflict, "claim_wrong_state", "Arizaning hozirgi holatida bu amalni bajarib bo'lmaydi")
 	ErrTooManyRounds   = httpx.NewError(http.StatusConflict, "too_many_rounds", "Qo'shimcha savollar soni tugadi")
+	ErrNotApprovedNow  = httpx.NewError(http.StatusConflict, "claim_not_approved", "Da'vo endi tasdiqlangan holatda emas")
 	ErrDisputeNotFound = httpx.NewError(http.StatusNotFound, "dispute_not_found", "Nizo topilmadi")
 	ErrDisputeExists   = httpx.NewError(http.StatusConflict, "dispute_exists", "Bu ariza bo'yicha ochiq nizo bor")
 	ErrNotDisputable   = httpx.NewError(http.StatusConflict, "not_disputable", "Faqat ko'rib chiqilgan ariza bo'yicha nizo ochish mumkin")

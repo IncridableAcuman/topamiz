@@ -59,6 +59,9 @@ func (s *Service) RequestRefund(ctx context.Context, p auth.Principal, id uuid.U
 		if err != nil {
 			return err
 		}
+		if pay.PayerID == p.UserID || pay.PayeeID == p.UserID {
+			return auth.ErrOwnCase
+		}
 		a, err := q.GetAgreementForUpdate(ctx, pay.AgreementID)
 		if err != nil {
 			return err

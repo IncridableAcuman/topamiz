@@ -12,16 +12,33 @@ import (
 
 var ErrTooManyRequests = httpx.NewError(http.StatusTooManyRequests, "rate_limited", "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.")
 
+// ErrUnavailable is returned by limiters that fail closed.
+var ErrUnavailable = httpx.NewError(http.StatusServiceUnavailable, "rate_limiter_unavailable", "Xizmat vaqtincha mavjud emas. Birozdan keyin qayta urinib ko'ring.")
+
 // PerIP limits requests per client IP for the wrapped routes. name scopes
 // the counter so different route groups have separate budgets. If the store
 // fails the request is allowed (fail-open) and the error is logged.
 func PerIP(store Store, name string, limit int64, window time.Duration) func(http.Handler) http.Handler {
+	return perIP(store, name, limit, window, false)
+}
+
+// PerIPStrict is PerIP for brute-force targets (login, registration, password
+// reset): when the store fails the request is refused, not let through.
+func PerIPStrict(store Store, name string, limit int64, window time.Duration) func(http.Handler) http.Handler {
+	return perIP(store, name, limit, window, true)
+}
+
+func perIP(store Store, name string, limit int64, window time.Duration, failClosed bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			key := "ip:" + name + ":" + ClientIP(r)
 			n, ttl, err := store.Hit(r.Context(), key, window)
 			if err != nil {
-				slog.WarnContext(r.Context(), "rate limiter unavailable", "err", err)
+				slog.WarnContext(r.Context(), "rate limiter unavailable", "err", err, "fail_closed", failClosed)
+				if failClosed {
+					httpx.WriteError(w, r, ErrUnavailable)
+					return
+				}
 				next.ServeHTTP(w, r)
 				return
 			}

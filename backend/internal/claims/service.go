@@ -152,6 +152,20 @@ type DecisionHook interface {
 	DisputeClosed(ctx context.Context, q *sqlc.Queries, claimID uuid.UUID) error
 }
 
+// LockApproved locks the claim row inside the caller's transaction and
+// confirms it is still approved: a dispute overturn racing a handover or a
+// payment cannot slip in between the check and the write.
+func LockApproved(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
+	c, err := q.GetClaimForUpdate(ctx, id)
+	if err != nil {
+		return err
+	}
+	if c.Status != Approved {
+		return ErrNotApprovedNow
+	}
+	return nil
+}
+
 // AddDecisionHook must be called before serving requests.
 func (s *Service) AddDecisionHook(h DecisionHook) { s.hooks = append(s.hooks, h) }
 

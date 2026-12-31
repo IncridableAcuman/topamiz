@@ -156,6 +156,9 @@ func (s *Service) handoverTx(ctx context.Context, p auth.Principal, claimID uuid
 		return c, role, ErrNotApproved
 	}
 	err = database.WithTx(ctx, s.Pool, func(q *sqlc.Queries) error {
+		if err := claims.LockApproved(ctx, q, c.ID); err != nil {
+			return err
+		}
 		if create {
 			if _, err := q.CreateHandover(ctx, sqlc.CreateHandoverParams{ClaimID: c.ID, OwnerID: c.ClaimantID, FinderID: c.FinderID}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err

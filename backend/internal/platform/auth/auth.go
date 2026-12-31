@@ -160,3 +160,7 @@ func RequireRole(roles ...Role) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// ErrOwnCase: staff may not review or decide a case they take part in
+// (their own claim, listing, conversation or payment).
+var ErrOwnCase = httpx.NewError(http.StatusForbidden, "own_case", "O'zingiz ishtirok etgan ishni ko'rib chiqa olmaysiz")

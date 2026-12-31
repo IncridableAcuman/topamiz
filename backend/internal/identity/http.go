@@ -40,8 +40,8 @@ func NewHandler(svc *Service, authn *auth.Authenticator, limits ratelimit.Store,
 
 // Routes mounts under /api/v1/auth.
 func (h *Handler) Routes(r chi.Router) {
-	strict := ratelimit.PerIP(h.limits, "auth-strict", 10, 15*time.Minute) // register, forgot
-	login := ratelimit.PerIP(h.limits, "auth-login", 20, 15*time.Minute)
+	strict := ratelimit.PerIPStrict(h.limits, "auth-strict", 10, 15*time.Minute) // register, forgot
+	login := ratelimit.PerIPStrict(h.limits, "auth-login", 20, 15*time.Minute)
 	normal := ratelimit.PerIP(h.limits, "auth", 60, time.Minute)
 	csrf := httpx.RequireTrustedOrigin(h.allowedOrigins)
 
