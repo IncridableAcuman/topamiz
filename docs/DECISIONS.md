@@ -15,6 +15,7 @@
 | Shaxsiy ma'lumotlar | O'zbekiston "Shaxsga doir ma'lumotlar to'g'risida"gi qonuniga muvofiqlik, ma'lumotlarni lokal saqlash talabi (hosting joyi). | Phase 8 dan oldin |
 | SMS provayderi | Telefonni tasdiqlash va SMS xabarnomalar (Eskiz, Play Mobile...). Telefon hozir ixtiyoriy va tasdiqlanmagan. | Phase 1 → kutilmoqda |
 | Production email | SMTP provayderi va `topamiz.uz` domeni uchun SPF/DKIM. Kod SMTP orqali ishlaydi; dev'da Mailpit. | Phase 8 dan oldin |
+| Xarita | Hozir xarita o'zimizning SVG (viloyat markazlari, uchinchi tomon so'rovi yo'q). Variantlar: (a) shunday qoldirish; (b) OpenStreetMap tile'lari + Leaflet — bepul, lekin foydalanuvchi IP'si tile serveriga boradi, katta trafikda o'z tile serveri kerak; (c) Yandex/Google Maps — kalit, narx va shartlar. Aniq joyni belgilash (b) yoki (c) ni talab qiladi. | Phase 3 → kutilmoqda |
 
 ## Texnik qarorlar (PO tasdig'i shart emas)
 
@@ -28,3 +29,8 @@
 | T6 | 2026-12-31 | `lostitems`/`founditems` o'rniga bitta `listings` moduli (`kind` maydoni) | Maydonlar, holatlar va qidiruv bir xil; matching (Phase 3) ikkala turni bitta jadvaldan solishtiradi. |
 | T7 | 2026-12-31 | Tillar: o'zbek (lotin, asosiy), rus, ingliz | O'zbekistonda eng keng ishlatiladigan tillar; kirill o'zbekcha keyinroq qo'shilishi mumkin. |
 | T8 | 2026-12-31 | E'lon muddati 60 kun, egasi bir bosishda uzaytiradi | Eskirgan e'lonlar qidiruvni ifloslantirmaydi. |
+| T9 | 2026-12-31 | Matching: qoidaga asoslangan, tushuntiriladigan ball (AI/rasmga tayanmaydi) | 8 omil: toifa 15, nom 20, tavsif 10, rang 12, brend 13, model 10, joy 12, sana 8 (jami 100, `MATCH_WEIGHTS` bilan o'zgaradi). Har omil ball, hukm va solishtirilgan ommaviy qiymatlarni qaytaradi. Maxfiy belgilar hech qachon o'qilmaydi. |
+| T10 | 2026-12-31 | Ziddiyat jarimasi: rang/brend/model aniq farq qilsa ball ayriladi | Faqat toifa va sana mos kelgan "qora Samsung" ↔ "oq iPhone" kabi juftlar chegaradan o'tib ketmasligi uchun. Labelled testlar: to'g'ri juft birinchi o'rinda, noaniq/zid e'lonlar 50 dan past. |
+| T11 | 2026-12-31 | Chegaralar: taklif ≥ 50 (`MATCH_MIN_SCORE`), email ≥ 70 (`MATCH_EMAIL_SCORE`) | Ilova ichidagi bildirishnoma har yangi taklifga; email faqat kuchli moslikka va bitta e'lon uchun 12 soatda ko'pi bilan bitta — spam bo'lmasligi uchun. |
+| T12 | 2026-12-31 | Matching fon worker'da, outbox jadvali (`match_queue`) orqali | E'lon tranzaksiyasi bilan birga yoziladi — e'lon saqlansa, matching ham albatta ishlaydi; `SKIP LOCKED` bilan bir nechta API nusxasi xavfsiz. Xato bo'lsa backoff bilan 5 marta qayta urinadi. |
+| T13 | 2026-12-31 | "Noto'g'ri moslik" shikoyati ball bilan saqlanadi va faqat shikoyatchi uchun yashiriladi | Ikkinchi tomon o'z qarorini o'zi qiladi; saqlangan ball og'irliklarni sozlash uchun ma'lumot beradi. Amal qilingan juftlar o'chirilmaydi (`outdated`). |

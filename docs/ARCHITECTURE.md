@@ -91,6 +91,38 @@ login ──► access token (JWT HS256, 15 daq, faqat xotirada)
   insonga ko'rinadi (`images_hidden: true`), T5.
 - Har bir holat o'zgarishi `audit_logs` ga yoziladi.
 
+## Qidiruv (Phase 3)
+
+- `listings.search_text`: nom, joy, tavsif, brend va rang "folded" holda (kichik harf, kirill → lotin,
+  apostroflar olib tashlangan; `internal/platform/textnorm`). `private_details` hech qachon kirmaydi.
+- Har so'z `ILIKE` bilan (GIN trigram indeks), `relevance` saralash `similarity()` bo'yicha.
+- Filtrlar: tur, toifa, viloyat, sana oralig'i, rang (uz/ru/en yozilishlari bitta kanonik rangga), brend,
+  saralash. `/listings/stats/regions` xarita uchun viloyat bo'yicha sonlar beradi.
+
+## Matching (Phase 3, `internal/matching`)
+
+```
+listings.Create/Update/Reopen ──tx──▶ match_queue (outbox) ──▶ worker (SKIP LOCKED, retry)
+      ──▶ Score(lost, found) har nomzod uchun ──▶ matches (≥ MATCH_MIN_SCORE) ──▶ notifications (+ email ≥ 70)
+```
+
+- Nomzodlar: qarama-qarshi tur, bir xil yoki yaqin toifa, sana oynasi (topilgan: yo'qotilgandan 1 kun
+  oldin … 180 kun keyin), boshqa egasi, faol; ko'pi bilan 300 ta.
+- `Score` sof funksiya: 8 omil, sozlanadigan og'irliklar, har omil uchun `{key, weight, points, verdict,
+  lost, found, shared, km, days}` — UI shu ma'lumotdan tilga mos tushuntirish yasaydi.
+- Matching e'lonlarni faqat `listings` servis interfeysi orqali o'qiydi (`MatchRecord`, `MatchCandidates`,
+  `Views`, `OwnedIDs`); boshqa modul jadvaliga tegmaydi.
+- Moslikni faqat ikki e'lon egalari ko'radi (boshqalarga 404). Har tomon faqat o'z `private_details` ini ko'radi.
+- `status`: `suggested` (algoritm) / `confirmed` (Phase 4 da egalik tasdiqlangach) / `rejected`.
+  UI ularni aniq ajratadi: taklif — punktir chegara va "Algoritm taklifi", tasdiqlangan — yashil.
+- Fikr: har tomon alohida `dismissed` / `reported` (sabab, izoh, ball `match_reports` ga, audit yozuvi).
+- O'xshash e'lonlar (`/listings/{id}/similar`) — bir xil tur, ommaviy.
+
+## Bildirishnomalar (`internal/notifications`)
+
+- `notifications` jadvali (`kind`, `data` jsonb, `read_at`); hozir `match.new`.
+- UI 60 soniyada `unread-count` ni so'raydi; WebSocket Phase 6 da.
+
 ## Tillar
 
 - UI: uz (lotin, asosiy), ru, en — `src/i18n/locales/*.ts`, kalitlar TypeScript orqali tekshiriladi.

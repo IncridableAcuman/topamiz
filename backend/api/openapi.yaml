@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -22,6 +22,10 @@ tags:
     description: Categories and regions (reference data, names in uz/ru/en)
   - name: listings
     description: Lost and found listings and their photos
+  - name: matching
+    description: Explainable lost↔found suggestions (algorithmic, not proof of ownership)
+  - name: notifications
+    description: In-app notifications (polling; WebSocket push in Phase 6)
   - name: admin
     description: User administration (moderator/admin)
 security: []
@@ -387,13 +391,27 @@ paths:
     get:
       tags: [listings]
       summary: Search active listings
-      description: Only active, unexpired, undeleted listings, newest first. `q` matches title, description and brand (case-insensitive).
+      description: >-
+        Only active, unexpired, undeleted listings. `q` and `brand` match the title, place, description,
+        brand and colour after folding (case, Cyrillic → Latin, apostrophes), so "самсунг" finds "Samsung";
+        every word must match. Private details are never searched.
       operationId: searchListings
-      parameters:
+      parameters: &searchParams
         - { name: kind, in: query, schema: { $ref: "#/components/schemas/ListingKind" } }
         - { name: category, in: query, description: Category slug, schema: { type: string, example: phones } }
         - { name: region, in: query, description: Region slug, schema: { type: string, example: tashkent-city } }
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: date_from, in: query, description: "Occurred on or after (YYYY-MM-DD)", schema: { type: string, format: date } }
+        - { name: date_to, in: query, description: "Occurred on or before (YYYY-MM-DD)", schema: { type: string, format: date } }
+        - name: color
+          in: query
+          description: Canonical colour; matches its uz/ru/en spellings
+          schema: { type: string, enum: [black, white, red, blue, green, yellow, orange, brown, grey, silver, gold, pink, purple, beige] }
+        - { name: brand, in: query, schema: { type: string, maxLength: 60, example: Samsung } }
+        - name: sort
+          in: query
+          description: "Default: relevance when `q` is given, otherwise newest"
+          schema: { type: string, enum: [newest, oldest, occurred, relevance] }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 48, default: 24 } }
       responses:
@@ -422,6 +440,173 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/listings/stats/regions:
+    get:
+      tags: [listings]
+      summary: Listing counts by region (map view)
+      description: Same filters as search; the `region` filter itself is ignored. Regions with no listings are omitted.
+      operationId: listingRegionStats
+      parameters: *searchParams
+      responses:
+        "200":
+          description: Counts with region centre coordinates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/RegionCount" } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/listings/{id}/similar:
+    get:
+      tags: [matching]
+      summary: Similar listings of the same kind
+      description: Public. Active listings scored by the matching factors (±60 days, score ≥ 40), best 6.
+      operationId: similarListings
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Similar listings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        score: { type: integer, minimum: 0, maximum: 100 }
+                        listing: { $ref: "#/components/schemas/Listing" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/listings/{id}/matches:
+    get:
+      tags: [matching]
+      summary: Suggestions for one of my listings
+      description: Owner only (others get 404). Hides dismissed/reported suggestions, outdated ones and ones whose other listing is no longer active, unless `view=hidden`.
+      operationId: listingMatches
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }, { $ref: "#/components/parameters/MatchView" }]
+      responses:
+        "200": { $ref: "#/components/responses/Matches" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/me/matches:
+    get:
+      tags: [matching]
+      summary: Suggestions across all my listings
+      operationId: myMatches
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/MatchView" }]
+      responses:
+        "200": { $ref: "#/components/responses/Matches" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/matches/{id}:
+    get:
+      tags: [matching]
+      summary: One suggestion with its explanation
+      description: Only the owners of the two listings can see it; anyone else gets 404.
+      operationId: getMatch
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: The match, content: { application/json: { schema: { $ref: "#/components/schemas/Match" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/matches/{id}/dismiss:
+    post:
+      tags: [matching]
+      summary: Hide a suggestion (for me only)
+      operationId: dismissMatch
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: The match, content: { application/json: { schema: { $ref: "#/components/schemas/Match" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/matches/{id}/restore:
+    post:
+      tags: [matching]
+      summary: Show a dismissed or reported suggestion again
+      operationId: restoreMatch
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: The match, content: { application/json: { schema: { $ref: "#/components/schemas/Match" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/matches/{id}/report:
+    post:
+      tags: [matching]
+      summary: Report a wrong suggestion
+      description: Recorded with its score for tuning the weights (audited); the suggestion is hidden for the reporter.
+      operationId: reportMatch
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [different_item, different_place, different_time, other] }
+                comment: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: The match, content: { application/json: { schema: { $ref: "#/components/schemas/Match" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/v1/me/notifications:
+    get:
+      tags: [notifications]
+      summary: My notifications, newest first
+      operationId: listNotifications
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        "200":
+          description: A page of notifications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Notification" } }
+                  page: { type: integer }
+                  has_more: { type: boolean }
+                  unread: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/me/notifications/unread-count:
+    get:
+      tags: [notifications]
+      summary: Unread notification count (poll)
+      operationId: unreadNotifications
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Count, content: { application/json: { schema: { type: object, properties: { unread: { type: integer } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/me/notifications/read:
+    post:
+      tags: [notifications]
+      summary: Mark notifications as read
+      description: Marks the given ids (at most 100); an empty or missing list marks all. Other users' ids are ignored.
+      operationId: markNotificationsRead
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /api/v1/listings/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -686,6 +871,64 @@ components:
         id: { type: integer }
         slug: { type: string, example: tashkent-city }
         names: { $ref: "#/components/schemas/Names" }
+        lat: { type: number, description: Region centre latitude }
+        lng: { type: number, description: Region centre longitude }
+    RegionCount:
+      type: object
+      properties:
+        region:
+          type: object
+          properties:
+            id: { type: integer }
+            slug: { type: string }
+            name: { type: string }
+            names: { $ref: "#/components/schemas/Names" }
+        lat: { type: number }
+        lng: { type: number }
+        count: { type: integer }
+    MatchFactor:
+      type: object
+      description: One scored attribute. Only public listing fields are compared.
+      required: [key, weight, points, verdict]
+      properties:
+        key: { type: string, enum: [category, title, description, color, brand, model, location, date] }
+        weight: { type: number, description: Maximum points for this factor (weights sum to 100) }
+        points: { type: number, description: Points earned; negative for a conflict (e.g. different colours) }
+        verdict: { type: string, enum: [match, partial, mismatch, unknown] }
+        lost: { type: string, description: "Value on the lost side: category/region slug, colour, brand…" }
+        found: { type: string }
+        shared: { type: array, items: { type: string }, description: Shared (folded) words }
+        km: { type: number, description: Distance between region centres }
+        days: { type: integer, description: Days from lost to found (negative = found earlier) }
+    Match:
+      type: object
+      description: >-
+        A suggestion as seen by one of its two owners. `confirmed` is true only after ownership is verified
+        through a claim (Phase 4); a score alone never proves ownership.
+      properties:
+        id: { type: string, format: uuid }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        status: { type: string, enum: [suggested, confirmed, rejected] }
+        confirmed: { type: boolean }
+        side: { $ref: "#/components/schemas/ListingKind" }
+        feedback: { type: [string, "null"], enum: [dismissed, reported, null] }
+        algorithm: { type: string, example: v1 }
+        outdated: { type: boolean, description: No longer passes after an edit; kept because someone acted on it }
+        factors: { type: array, items: { $ref: "#/components/schemas/MatchFactor" } }
+        listing: { $ref: "#/components/schemas/Listing" }
+        other: { $ref: "#/components/schemas/Listing" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, example: match.new }
+        data:
+          type: object
+          description: "For match.new: match_id, listing_id, listing_title, other_title, other_kind, score"
+        read: { type: boolean }
+        created_at: { type: string, format: date-time }
     ListingKind: { type: string, enum: [lost, found] }
     ListingStatus: { type: string, enum: [active, closed, removed] }
     CloseReason: { type: string, enum: [returned, self_resolved, not_relevant] }
@@ -859,7 +1102,22 @@ components:
               type: object
               additionalProperties: { type: string }
         request_id: { type: string }
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    MatchView:
+      name: view
+      in: query
+      description: "`hidden` lists only my dismissed/reported suggestions"
+      schema: { type: string, enum: [active, hidden], default: active }
   responses:
+    Matches:
+      description: Suggestions, newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items: { type: array, items: { $ref: "#/components/schemas/Match" } }
     NotFound:
       description: Resource not found
       content:
