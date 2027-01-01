@@ -11,7 +11,7 @@ COPY frontend/ ./
 ENV VITE_API_URL=""
 RUN npm run build
 
-FROM golang:1.26-alpine AS api
+FROM golang:1.26.12-alpine AS api
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download

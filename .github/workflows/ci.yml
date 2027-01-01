@@ -47,6 +47,10 @@ jobs:
           docker run --rm -v "$PWD":/src -w /src sqlc/sqlc:latest diff
       - run: go test -race -count=1 ./...
       - run: go build ./cmd/api
+      # Known vulnerabilities in the Go toolchain or modules that the code
+      # actually reaches fail the build (bump go.mod's go line / the module).
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   frontend:
     runs-on: ubuntu-latest
@@ -61,6 +65,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: npm audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test -- --run
