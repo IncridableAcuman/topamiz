@@ -100,8 +100,11 @@ services:
       - key: SMTP_FROM
         sync: false
 
-      # Real-money processing stays off until the Payme contract and a legal
-      # payout model are approved (DECISIONS D4–D6). "live" is refused.
+      # Real money stays off until the Payme contract, fiscal codes and the
+      # payout model are in place (DECISIONS D4–D6, D9). To go live set, in the
+      # dashboard: PAYMENTS_MODE=live, PAYME_MERCHANT_ID, PAYME_KEY,
+      # PAYME_ALLOWED_IPS, PAYME_FISCAL_IKPU, PAYME_FISCAL_PACKAGE_CODE,
+      # PAYME_FISCAL_VAT_PERCENT (docs/operations/PAYMENT_PRODUCTION_READINESS.md).
       - key: PAYMENTS_MODE
         value: disabled
 

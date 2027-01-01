@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAcceptReward, useCancelReward, useProposeReward, useReward, useStartPayment, useWaiveReward } from '@/features/rewards/hooks'
 import { type Reward, bpsToPercent, groupSom, somToTiyin } from '@/features/rewards/types'
 import { useLanguage } from '@/i18n'
+import { ReceiptLink } from './receipt-link'
 import { ApiError } from '@/lib/api'
 import { formatDateTime, formatUZS } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -347,7 +348,7 @@ function PayBox({ r }: { r: Reward }) {
         {start.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <CreditCard aria-hidden />}
         {resuming ? t('rewards.resume') : t('rewards.pay', { amount: formatUZS(r.amount ?? 0) })}
       </Button>
-      <p className="text-xs text-muted-foreground">{t('rewards.paySandbox')}</p>
+      {r.payments_sandbox && <p className="text-xs text-muted-foreground">{t('rewards.paySandbox')}</p>}
     </div>
   )
 }
@@ -368,9 +369,12 @@ function Paid({ r }: { r: Reward }) {
         <Notice tone="primary" Icon={Info} text={p.payout_status === 'on_hold' ? t('rewards.payoutHold') : t('rewards.payoutPending')} />
       )}
       {p && (
-        <Link to={`/payments/${p.id}`} className="text-sm font-medium text-primary hover:underline">
-          {t('payments.returnTitle')}
-        </Link>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link to={`/payments/${p.id}`} className="text-sm font-medium text-primary hover:underline">
+            {t('payments.returnTitle')}
+          </Link>
+          {p.receipt_url && <ReceiptLink url={p.receipt_url} />}
+        </div>
       )}
     </>
   )

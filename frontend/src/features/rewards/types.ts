@@ -24,6 +24,8 @@ export type Payment = {
   payout_status: PayoutStatus
   paid_at: string | null
   refunded_at: string | null
+  /** Fiscal receipt (ofd.soliq.uz) — payer and staff only, live payments. */
+  receipt_url: string | null
   created_at: string
   updated_at: string
 }
@@ -46,6 +48,8 @@ export type Reward = {
   payment: Payment | null
   can: { offer: boolean; accept: boolean; waive: boolean; cancel: boolean; pay: boolean }
   payments_enabled: boolean
+  /** Payme test cabinet: no real money is taken. */
+  payments_sandbox: boolean
   min_amount: number
   max_amount: number
 }

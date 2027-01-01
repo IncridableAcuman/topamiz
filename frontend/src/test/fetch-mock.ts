@@ -84,7 +84,7 @@ export function makeReward(over: Record<string, unknown> = {}) {
     id: null, claim_id: 'c1', role: 'owner', status: 'none', amount: null, proposed_by: null, rounds: 0, max_rounds: 10,
     commission_bps: 1000, commission: null, finder_amount: null, agreed_at: null, events: [], payment: null,
     can: { offer: false, accept: false, waive: false, cancel: false, pay: false },
-    payments_enabled: true, min_amount: 100_000, max_amount: 5_000_000_000,
+    payments_enabled: true, payments_sandbox: true, min_amount: 100_000, max_amount: 5_000_000_000,
     ...over,
   }
 }
@@ -93,7 +93,7 @@ export function makePayment(over: Record<string, unknown> = {}) {
   return {
     id: 'p1', claim_id: 'c1', listing_title: 'Samsung S23 topildi', role: 'payer', provider: 'payme', status: 'pending',
     amount: 10_000_000, commission: 1_000_000, finder_amount: 9_000_000, payout_status: 'none',
-    paid_at: null, refunded_at: null, created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z',
+    paid_at: null, refunded_at: null, receipt_url: null, created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z',
     ...over,
   }
 }

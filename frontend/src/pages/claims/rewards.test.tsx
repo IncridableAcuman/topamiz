@@ -117,6 +117,22 @@ describe('Paying', () => {
     expect(api.count(`POST ${R}/payments`)).toBe(1)
   })
 
+  it('live payments: no sandbox note; the owner gets the fiscal receipt link', async () => {
+    const receipt = 'https://ofd.soliq.uz/check?t=EP1&r=91'
+    mockApi({
+      ...signedIn(),
+      'GET /api/v1/claims/c1': () => json(200, approved('claimant')),
+      [`GET ${R}`]: () => json(200, makeReward({ status: 'paid', amount: 10_000_000, commission: 1_000_000, finder_amount: 9_000_000, payments_sandbox: false,
+        payment: makePayment({ status: 'paid', payout_status: 'pending_payout', paid_at: '2026-12-31T10:05:00Z', receipt_url: receipt }) })),
+    })
+    renderApp('/claims/c1')
+    const panel = await screen.findByRole('region', { name: /Mukofot/ })
+    const link = within(panel).getByRole('link', { name: 'Fiskal chek' })
+    expect(link).toHaveAttribute('href', receipt)
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(panel).queryByText(/Sinov rejimi/)).not.toBeInTheDocument()
+  })
+
   it('explains when online payment is not enabled', async () => {
     mockApi({
       ...signedIn(),

@@ -1002,6 +1002,7 @@ const uz = {
     cancelled: 'Taklif bekor qilindi',
   },
   payments: {
+    receipt: 'Fiskal chek',
     pageTitle: 'To‘lovlar',
     pageLead: 'Mukofot to‘lovlari va ularning holati.',
     empty: 'Hozircha to‘lov yo‘q',

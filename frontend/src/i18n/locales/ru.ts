@@ -997,6 +997,7 @@ const ru: Messages = {
     cancelled: 'Предложение отменено',
   },
   payments: {
+    receipt: 'Фискальный чек',
     pageTitle: 'Платежи',
     pageLead: 'Платежи вознаграждений и их статус.',
     empty: 'Платежей пока нет',

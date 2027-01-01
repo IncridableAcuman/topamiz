@@ -50,10 +50,10 @@ to'lov majburiy emas (D3).
 
 ## Phase 5 dan qolganlar
 
-- **Haqiqiy pul** (`PAYMENTS_MODE=live`) — Payme shartnomasi, merchant kabineti va yuridik tasdiqdan keyin;
-  kod hozir `live` ni rad etadi (D4).
+- **Haqiqiy pul** (`PAYMENTS_MODE=live`) — kod tayyor (D9: live checkout, IP allowlist, fiskal chek,
+  `SetFiscalData`); yoqish Payme shartnomasi, production kalit, IKPU va yuridik tasdiqdan keyin konfiguratsiya orqali.
 - **Payout** — topuvchi ulushi `pending_payout` da turadi; qonuniy model tasdiqlangach (D6, kutilayotgan qaror).
-- Fiskalizatsiya: `CheckPerformTransaction` javobida `detail` (IKPU, QQS) — Payme shartnomasi bilan birga.
+- ~~Fiskalizatsiya: `CheckPerformTransaction` javobida `detail` (IKPU, QQS)~~ — D9 da bajarildi; qiymatlar buxgalterdan.
 - Click va Uzum adapterlari (`payments.Provider` interfeysi tayyor).
 - To'lov paytida nizo ochilsa yangi to'lov avtomatik `on_hold` ga o'tmaydi (faqat mavjud `pending_payout`) — kichik holat.
 - Minimal komissiya qarori (kutilayotgan qarorlar jadvalida).

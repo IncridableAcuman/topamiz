@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: TOPAMIZ API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Lost & Found marketplace API. All business endpoints live under `/api/v1`.
     Money amounts are integers in tiyin (1 UZS = 100 tiyin).
@@ -1334,13 +1334,18 @@ paths:
       tags: [payments]
       summary: Payme Merchant API callback (JSON-RPC 2.0)
       description: |
-        Called by Payme only; mounted only when `PAYMENTS_MODE=sandbox`. Authenticated with
+        Called by Payme only; mounted only when `PAYMENTS_MODE` is `sandbox` or `live`. Authenticated with
         `Authorization: Basic base64("Paycom:<PAYME_KEY>")`, compared in constant time.
         When `PAYME_ALLOWED_IPS` is set (required in production with payments on), callers outside it
         get `-32504` before the body is read; the client IP comes from the trusted proxy hop.
         Methods: CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction,
-        CheckTransaction, GetStatement. Always answers HTTP 200; failures are JSON-RPC errors
+        CheckTransaction, GetStatement, SetFiscalData. Always answers HTTP 200; failures are JSON-RPC errors
         (-32504 auth, -31001 amount, -31003 transaction, -31007/-31008 state, -31050 order, -31099 busy).
+        With fiscal fields configured (required in live mode) CheckPerformTransaction also returns
+        `detail` — one receipt line (`title`, `price` = amount in tiyin, `count` 1, `code` = IKPU,
+        `package_code`, `vat_percent`). SetFiscalData (`type` PERFORM | CANCEL, `fiscal_data` object)
+        stores the receipt Payme fiscalised; an https `qr_code_url` on a PERFORM receipt becomes the
+        payment's `receipt_url`. Repeats overwrite the same receipt.
         Each call runs in one database transaction and is idempotent per Payme transaction id.
       operationId: paymeCallback
       security: [{ paymeBasic: [] }]
@@ -1353,7 +1358,7 @@ paths:
               required: [method, params]
               properties:
                 id: {}
-                method: { type: string, enum: [CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction, CheckTransaction, GetStatement] }
+                method: { type: string, enum: [CheckPerformTransaction, CreateTransaction, PerformTransaction, CancelTransaction, CheckTransaction, GetStatement, SetFiscalData] }
                 params: { type: object }
       responses:
         "200":
@@ -2601,6 +2606,9 @@ components:
             cancel: { type: boolean }
             pay: { type: boolean }
         payments_enabled: { type: boolean }
+        payments_sandbox:
+          type: boolean
+          description: Payme test cabinet — no real money is taken. False in live mode and when payments are off.
         min_amount: { type: integer, format: int64, example: 100000 }
         max_amount: { type: integer, format: int64, example: 5000000000 }
     Payment:
@@ -2618,6 +2626,10 @@ components:
         payout_status: { $ref: "#/components/schemas/PayoutStatus" }
         paid_at: { type: [string, "null"], format: date-time }
         refunded_at: { type: [string, "null"], format: date-time }
+        receipt_url:
+          type: [string, "null"]
+          format: uri
+          description: Fiscal receipt (https, ofd.soliq.uz) reported by Payme. Null for the payee.
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ChatMessage:

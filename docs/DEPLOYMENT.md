@@ -165,8 +165,9 @@ curl -sI https://topamiz.onrender.com/ | grep -i -E 'strict-transport|content-se
 | `RATE_LIMIT_MULTIPLIER` | `1` | `1` | Faqat E2E/yuklama testi uchun; production'da 1 |
 | `MATCH_WEIGHTS` / `MATCH_MIN_SCORE` / `MATCH_EMAIL_SCORE` | standart / 50 / 70 | standart | T9–T11 |
 | `CLAIM_REVIEW_TTL` / `CLAIM_ANSWER_TTL` | 336h / 168h | standart | T17 |
-| `PAYMENTS_MODE` | `disabled` | `disabled` | `sandbox` sinov uchun; `live` rad etiladi |
-| `PAYME_MERCHANT_ID` / `PAYME_KEY` / `PAYME_CHECKOUT_URL` / `PAYME_ACCOUNT_FIELD` | — / — / test URL / `order_id` | — | Faqat sandbox'da |
+| `PAYMENTS_MODE` | `disabled` | `disabled` | `sandbox` — test kartalari; `live` — haqiqiy pul (faqat production, pastdagi barcha Payme qiymatlari bilan) |
+| `PAYME_MERCHANT_ID` / `PAYME_KEY` / `PAYME_CHECKOUT_URL` / `PAYME_ACCOUNT_FIELD` | — / — / rejimga qarab / `order_id` | to'lov yoqilganda | Checkout: sandbox'da `checkout.test.paycom.uz`, live'da faqat `https://checkout.paycom.uz` |
+| `PAYME_FISCAL_IKPU` / `PAYME_FISCAL_PACKAGE_CODE` / `PAYME_FISCAL_VAT_PERCENT` / `PAYME_FISCAL_TITLE` | — | live'da | Fiskal chek qatori (IKPU 17 raqam, qadoq kodi, QQS %); buxgalterdan. Sandbox'da ixtiyoriy |
 | `PAYME_ALLOWED_IPS` | bo'sh (hamma) | to'lov yoqilganda | Payme callback manzillari (IP/CIDR, vergul bilan). Production'da to'lov yoqilsa majburiy; Payme'dan rasman oling |
 
 Zaxira workflow secretlari (GitHub Actions): [BACKUP_AND_RECOVERY.md](operations/BACKUP_AND_RECOVERY.md).

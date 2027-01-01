@@ -5,6 +5,7 @@ import { useLanguage } from '@/i18n'
 import { formatDateTime, formatUZS } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { PaymentStatusBadge } from './payment-status-badge'
+import { ReceiptLink } from './receipt-link'
 
 export function PaymentCard({ payment: p, className, children }: { payment: Payment; className?: string; children?: React.ReactNode }) {
   const { t } = useTranslation()
@@ -29,6 +30,7 @@ export function PaymentCard({ payment: p, className, children }: { payment: Paym
             {t('payments.viewClaim')}
           </Link>
         )}
+        {p.receipt_url && <ReceiptLink url={p.receipt_url} />}
         {children}
       </div>
     </article>

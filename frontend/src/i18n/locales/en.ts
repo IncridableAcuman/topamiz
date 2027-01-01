@@ -997,6 +997,7 @@ const en: Messages = {
     cancelled: 'Offer cancelled',
   },
   payments: {
+    receipt: 'Fiscal receipt',
     pageTitle: 'Payments',
     pageLead: 'Reward payments and their status.',
     empty: 'No payments yet',
