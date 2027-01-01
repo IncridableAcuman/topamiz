@@ -4,7 +4,8 @@ import { tokenFromMail } from './mailpit'
 // Full stack: needs the API, PostgreSQL, Redis, S3 and Mailpit (see README).
 test.describe.configure({ mode: 'serial' })
 
-const run = `${Date.now()}${Math.floor(Math.random() * 1e4)}`
+// Letters keep it from forming a card or phone number with nearby digits (contactguard, D7).
+const run = `r${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
 const email = `e2e-l-${run}@topamiz.uz`
 const password = 'parol2026x'
 const title = `Kalitlar to‘plami ${run}`

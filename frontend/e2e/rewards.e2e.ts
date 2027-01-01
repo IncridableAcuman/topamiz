@@ -5,7 +5,8 @@ import { tokenFromMail } from './mailpit'
 // it calls the merchant endpoint with JSON-RPC exactly as Payme's sandbox does.
 test.describe.configure({ mode: 'serial' })
 
-const run = `${Date.now()}${Math.floor(Math.random() * 1e4)}`
+// Letters keep it from forming a card or phone number with nearby digits (contactguard, D7).
+const run = `r${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
 const password = 'parol2026x'
 const api = `http://localhost:${process.env.E2E_API_PORT ?? '8080'}`
 const paymeAuth = 'Basic ' + Buffer.from('Paycom:e2e-sandbox-key').toString('base64')

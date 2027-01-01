@@ -6,7 +6,8 @@ import { tokenFromMail } from './mailpit'
 // moderator removes it from the admin panel, the owner sees why.
 test.describe.configure({ mode: 'serial' })
 
-const run = `${Date.now()}${Math.floor(Math.random() * 1e4)}`
+// Letters keep it from forming a card or phone number with nearby digits (contactguard, D7).
+const run = `r${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`
 const password = 'parol2026x'
 const title = `Arzon iPhone sotiladi ${run}`
 
