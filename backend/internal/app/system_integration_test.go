@@ -21,4 +21,18 @@ func TestSystemStatusIsAdminOnly(t *testing.T) {
 	if db["max_conns"].(float64) < 1 || s["goroutines"].(float64) < 1 || s["matching"] == nil {
 		t.Fatalf("system: %v", s)
 	}
+	if p := s["payments"].(map[string]any); p["mode"] != "disabled" {
+		t.Fatalf("payments: %v", p)
+	}
+}
+
+func TestSystemStatusShowsLivePayments(t *testing.T) {
+	e := newEnv(t, withLivePayme)
+	admin := e.registerAndLogin("admin@topamiz.uz", "Admin Bek")
+	e.setRole("admin@topamiz.uz", "admin")
+	admin.login("admin@topamiz.uz", testPassword)
+	p := admin.mustStatus(admin.do("GET", "/api/v1/admin/system", nil), 200).Body["payments"].(map[string]any)
+	if p["mode"] != "live" || p["fiscal_receipt"] != true || p["ip_allowlist"] != false {
+		t.Fatalf("payments: %v", p)
+	}
 }

@@ -30,6 +30,7 @@ type System struct {
 		PingMillis    float64 `json:"ping_ms"`
 	} `json:"db"`
 	Matching matching.Backlog `json:"matching"`
+	Payments PaymentsStatus   `json:"payments"`
 }
 
 func (h *Handler) system(w http.ResponseWriter, r *http.Request) {
@@ -61,5 +62,6 @@ func (h *Handler) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Matching = b
+	out.Payments = h.d.Payments
 	httpx.JSON(w, http.StatusOK, out)
 }

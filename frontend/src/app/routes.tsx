@@ -6,6 +6,7 @@ import { NotFoundPage } from '@/pages/not-found-page'
 import {
   AccountLayout,
   AdminAuditPage,
+  AdminSystemPage,
   AdminDashboardPage,
   AdminLayout,
   AdminListingReportPage,
@@ -60,6 +61,7 @@ export const routes: RouteObject[] = [
           { path: 'payments', element: <AdminPaymentsPage /> },
           { path: 'users', element: <AdminUsersPage /> },
           { path: 'audit', element: <AdminAuditPage /> },
+          { path: 'system', element: <AdminSystemPage /> },
         ],
       },
       { path: 'payments/:id', element: <RequireAuth><PaymentPage /></RequireAuth> },

@@ -138,3 +138,16 @@ export type Paged<T> = { items: T[]; page: number; has_more: boolean }
 export function precision(b: { suggestions: number; confirmed: number }): number | null {
   return b.suggestions === 0 ? null : Math.round((b.confirmed / b.suggestions) * 100)
 }
+
+/** GET /api/v1/admin/system — one API instance, admin only, no personal data. */
+export interface SystemStatus {
+  version: string
+  uptime_seconds: number
+  goroutines: number
+  heap_mib: number
+  sys_mib: number
+  gc_cycles: number
+  db: { max_conns: number; total_conns: number; acquired_conns: number; idle_conns: number; wait_count: number; wait_ms_total: number; ping_ms: number }
+  matching: { pending: number; retrying: number; oldest_seconds: number }
+  payments: { mode: 'disabled' | 'sandbox' | 'live'; fiscal_receipt: boolean; ip_allowlist: boolean }
+}

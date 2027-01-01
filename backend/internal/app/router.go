@@ -212,7 +212,7 @@ func New(d Deps) *App {
 		realtimeH.Routes(r)
 		admin.NewHandler(admin.Deps{
 			Pool: d.Pool, Audit: rec, Users: usersSvc, Listings: listingsSvc, Claims: claimsSvc,
-			Rewards: rewardsSvc, Messaging: messagingSvc, Matching: matchingSvc, Version: d.Version,
+			Rewards: rewardsSvc, Messaging: messagingSvc, Matching: matchingSvc, Version: d.Version, Payments: paymentsStatus(d.Payme),
 		}, authn).Routes(r)
 	})
 	return &App{Handler: r, Identity: identitySvc, Matching: matchingSvc, Claims: claimsSvc, Rewards: rewardsSvc,
@@ -233,5 +233,16 @@ func metaHandler(version string) http.HandlerFunc {
 	body := meta{Name: "TOPAMIZ", Version: version, Region: "UZ", Currency: "UZS", Locales: []string{"uz", "ru", "en"}}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, body)
+	}
+}
+
+func paymentsStatus(c *payme.Config) admin.PaymentsStatus {
+	switch {
+	case c == nil:
+		return admin.PaymentsStatus{Mode: "disabled"}
+	case c.Live:
+		return admin.PaymentsStatus{Mode: "live", FiscalReceipt: c.Fiscal != nil, IPAllowlist: len(c.AllowedIPs) > 0}
+	default:
+		return admin.PaymentsStatus{Mode: "sandbox", FiscalReceipt: c.Fiscal != nil, IPAllowlist: len(c.AllowedIPs) > 0}
 	}
 }

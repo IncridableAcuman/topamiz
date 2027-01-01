@@ -135,3 +135,33 @@ describe('Listing report', () => {
     expect(api.calls.find((c) => c.key === 'POST /api/v1/listings/l2/report')!.body).toEqual({ reason: 'contact_info', note: '' })
   })
 })
+
+const system = {
+  version: 'v1.2.3', uptime_seconds: 93_780, goroutines: 42, heap_mib: 64.2, sys_mib: 120, gc_cycles: 17,
+  db: { max_conns: 10, total_conns: 4, acquired_conns: 1, idle_conns: 3, wait_count: 0, wait_ms_total: 0, ping_ms: 1.4 },
+  matching: { pending: 2, retrying: 0, oldest_seconds: 900 },
+  payments: { mode: 'live', fiscal_receipt: true, ip_allowlist: false },
+}
+
+describe('System page', () => {
+  it('shows the instance, database, queue and payment mode to admins; flags what is over the threshold', async () => {
+    mockApi({ ...as('admin'), 'GET /api/v1/admin/system': () => json(200, system) })
+    renderApp('/admin/system')
+    expect(await screen.findByText('v1.2.3')).toBeInTheDocument()
+    expect(screen.getByText('1 kun 2 soat')).toBeInTheDocument()
+    expect(screen.getByText('1 / 10')).toBeInTheDocument()
+    expect(screen.getByText('Haqiqiy pul (live)')).toBeInTheDocument()
+    // Oldest queue entry 15 min (> 5 min) and no Payme allowlist are warnings.
+    expect(screen.getByText('15 daq')).toHaveClass('text-destructive')
+    const allowlist = screen.getByText('Payme IP cheklovi').parentElement!
+    expect(within(allowlist).getByText('O‘chiq')).toHaveClass('text-destructive')
+  })
+
+  it('is admin only: moderators get no tab and no request', async () => {
+    const api = mockApi({ ...as('moderator'), 'GET /api/v1/admin/dashboard': () => json(200, dashboard) })
+    renderApp('/admin/system')
+    expect(await screen.findByText('Bu sahifa faqat adminlar uchun')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Tizim' })).not.toBeInTheDocument()
+    expect(api.count('GET /api/v1/admin/system')).toBe(0)
+  })
+})

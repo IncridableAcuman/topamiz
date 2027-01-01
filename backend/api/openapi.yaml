@@ -2114,6 +2114,13 @@ paths:
                       pending: { type: integer }
                       retrying: { type: integer }
                       oldest_seconds: { type: integer, format: int64 }
+                  payments:
+                    type: object
+                    description: How payments are configured on this instance (no secrets).
+                    properties:
+                      mode: { type: string, enum: [disabled, sandbox, live] }
+                      fiscal_receipt: { type: boolean, description: Receipt detail is sent to Payme }
+                      ip_allowlist: { type: boolean, description: Callbacks limited to PAYME_ALLOWED_IPS }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 components:

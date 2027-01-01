@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { listingKeys } from '@/features/listings/hooks'
 import { api, ApiError } from '@/lib/api'
 import type {
+  SystemStatus,
   AdminUser,
   Appeal,
   AppealStatus,
@@ -37,6 +38,8 @@ const qs = (o: Record<string, string | number | undefined>) =>
   new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
 
 export const useDashboard = () => useQuery({ queryKey: adminKeys.dashboard, queryFn: () => api.get<Dashboard>('/api/v1/admin/dashboard') })
+export const useSystemStatus = (enabled: boolean) =>
+  useQuery({ queryKey: [...adminKeys.all, 'system'], queryFn: () => api.get<SystemStatus>('/api/v1/admin/system'), refetchInterval: 15_000, enabled })
 export const useMatchQuality = () => useQuery({ queryKey: [...adminKeys.all, 'quality'], queryFn: () => api.get<MatchQuality>('/api/v1/admin/matching/quality') })
 export const useStalledHandovers = () =>
   useQuery({ queryKey: [...adminKeys.all, 'stalled'], queryFn: () => api.get<{ items: StaffHandover[] }>('/api/v1/admin/handovers/stalled'), select: (d) => d.items })

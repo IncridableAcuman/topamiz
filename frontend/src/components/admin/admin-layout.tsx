@@ -11,6 +11,7 @@ const TABS = [
   { to: '/admin/payments', label: 'staffPay.title', end: false, adminOnly: false },
   { to: '/admin/users', label: 'admin.navUsers', end: false, adminOnly: false },
   { to: '/admin/audit', label: 'admin.navAudit', end: false, adminOnly: true },
+  { to: '/admin/system', label: 'system.title', end: false, adminOnly: true },
 ] as const
 
 /** Section tabs shared by every staff page. */

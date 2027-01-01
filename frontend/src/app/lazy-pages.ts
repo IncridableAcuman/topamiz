@@ -35,4 +35,5 @@ export const InfoPage = lazy(() => import('@/pages/info-page').then((m) => ({ de
 export const AdminListingReportPage = lazy(() => import('@/pages/admin/listing-report-page').then((m) => ({ default: m.AdminListingReportPage })))
 export const AdminMessageReportPage = lazy(() => import('@/pages/admin/message-report-page').then((m) => ({ default: m.AdminMessageReportPage })))
 export const AdminUsersPage = lazy(() => import('@/pages/admin/users-page').then((m) => ({ default: m.AdminUsersPage })))
+export const AdminSystemPage = lazy(() => import('@/pages/admin/system-page').then((m) => ({ default: m.AdminSystemPage })))
 export const AdminAuditPage = lazy(() => import('@/pages/admin/audit-page').then((m) => ({ default: m.AdminAuditPage })))

@@ -58,6 +58,14 @@ type Deps struct {
 	Messaging Messaging
 	Matching  Matching
 	Version   string
+	Payments  PaymentsStatus
+}
+
+// PaymentsStatus is how payments are configured on this instance.
+type PaymentsStatus struct {
+	Mode          string `json:"mode"`           // disabled | sandbox | live
+	FiscalReceipt bool   `json:"fiscal_receipt"` // receipt detail sent to Payme
+	IPAllowlist   bool   `json:"ip_allowlist"`   // callbacks limited to PAYME_ALLOWED_IPS
 }
 
 type Dashboard struct {

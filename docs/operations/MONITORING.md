@@ -69,6 +69,13 @@ Hozir repoda tashqi monitoring xizmati **ulanmagan**. Uni ishga tushirishdan old
 | Instance xotirasi | > 420 MiB | OOM restart |
 | `matching.oldest_seconds` | > 300 | > 3600 |
 | `db.acquired_conns` | = `max_conns` uzoq vaqt | `wait_count` daqiqada +100 |
+| `db.ping_ms` | > 50 | > 500 |
+| matching navbati (`pending + retrying`) | > 100 | > 1000 |
+| `heap_mib` | > 300 | > 420 |
+
+`/admin/system` sahifasi (admin panel → "Tizim") har 15 soniyada yangilanadi va ogohlantirish chegarasidan
+oshgan qiymatni qizil bilan ko'rsatadi. U yerda to'lov rejimi (`disabled`/`sandbox`/`live`), fiskal chek va
+Payme IP allowlist holati ham ko'rinadi: live'ga o'tgandan keyin birinchi tekshiriladigan joy.
 
 ## Hali yo'q (keyingi qadamlar)
 
