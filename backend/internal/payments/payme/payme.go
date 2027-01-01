@@ -1,6 +1,7 @@
 // Package payme implements the Payme Merchant API: Payme calls the merchant
 // endpoint with JSON-RPC 2.0 (CheckPerformTransaction, CreateTransaction,
-// PerformTransaction, CancelTransaction, CheckTransaction, GetStatement),
+// PerformTransaction, CancelTransaction, CheckTransaction, GetStatement,
+// SetFiscalData),
 // authenticated with HTTP Basic "Paycom:<merchant key>". Calls repeat with
 // the same Payme transaction id, so every answer is derived from the stored
 // payme_transactions row (idempotent).
@@ -17,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +54,22 @@ type Config struct {
 	// resolved by the trusted-proxy middleware). Empty: any caller (dev, tests).
 	AllowedIPs []netip.Prefix
 	Timeout    time.Duration
+	// Live: real money (production merchant, live checkout). False is the
+	// sandbox cabinet with test cards.
+	Live bool
+	// Fiscal, when set, is sent as the receipt "detail" in
+	// CheckPerformTransaction; Payme fiscalises the payment with it.
+	// Required for live money in Uzbekistan.
+	Fiscal *Fiscal
+}
+
+// Fiscal is the single receipt line for a reward payment. Values come from
+// the accountant: IKPU (MXIK) code and package code from tasnif.soliq.uz.
+type Fiscal struct {
+	Title       string
+	IKPU        string
+	PackageCode string
+	VATPercent  int
 }
 
 type Adapter struct {
@@ -76,6 +94,8 @@ func New(cfg Config, pool *pgxpool.Pool, ledger payments.Ledger, log *slog.Logge
 }
 
 func (a *Adapter) Name() string { return Name }
+
+func (a *Adapter) Sandbox() bool { return !a.cfg.Live }
 
 // CheckoutURL: base64("m=<merchant>;ac.<field>=<payment>;a=<tiyin>;c=<return>;l=<lang>").
 func (a *Adapter) CheckoutURL(c payments.Checkout) (string, error) {
@@ -226,6 +246,9 @@ type params struct {
 	Reason  *int16            `json:"reason"`
 	From    int64             `json:"from"`
 	To      int64             `json:"to"`
+	// SetFiscalData
+	Type       string          `json:"type"`
+	FiscalData json.RawMessage `json:"fiscal_data"`
 }
 
 func (a *Adapter) dispatch(ctx context.Context, req request) (any, *rpcError) {
@@ -268,6 +291,8 @@ func (a *Adapter) dispatch(ctx context.Context, req request) (any, *rpcError) {
 			res, e, err = a.check(ctx, q, p)
 		case "GetStatement":
 			res, e, err = a.statement(ctx, q, p)
+		case "SetFiscalData":
+			res, e, err = a.setFiscalData(ctx, q, p)
 		default:
 			e = errMethod(req.Method)
 		}
@@ -314,7 +339,24 @@ func (a *Adapter) checkPerform(ctx context.Context, q *sqlc.Queries, p params) (
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, err
 	}
-	return map[string]any{"allow": true}, nil, nil
+	res := map[string]any{"allow": true}
+	if a.cfg.Fiscal != nil {
+		res["detail"] = a.receiptDetail(p.Amount)
+	}
+	return res, nil, nil
+}
+
+// receiptDetail: one line for the whole reward; Payme checks that the
+// lines add up to the amount.
+func (a *Adapter) receiptDetail(amount int64) map[string]any {
+	f := a.cfg.Fiscal
+	return map[string]any{
+		"receipt_type": 0, // sale
+		"items": []map[string]any{{
+			"title": f.Title, "price": amount, "count": 1,
+			"code": f.IKPU, "package_code": f.PackageCode, "vat_percent": f.VATPercent,
+		}},
+	}
 }
 
 func (a *Adapter) expired(tx sqlc.PaymeTransaction) bool {
@@ -463,6 +505,46 @@ func (a *Adapter) statement(ctx context.Context, q *sqlc.Queries, p params) (any
 		}
 	}
 	return map[string]any{"transactions": out}, nil, nil
+}
+
+// setFiscalData stores the receipt Payme made for a performed (PERFORM) or
+// refunded (CANCEL) transaction. Repeats overwrite the same row.
+func (a *Adapter) setFiscalData(ctx context.Context, q *sqlc.Queries, p params) (any, *rpcError, error) {
+	if p.Type != "PERFORM" && p.Type != "CANCEL" {
+		return nil, errInvalid("type"), nil
+	}
+	var data map[string]any
+	if len(p.FiscalData) == 0 || json.Unmarshal(p.FiscalData, &data) != nil || data == nil {
+		return nil, errInvalid("fiscal_data"), nil
+	}
+	tx, e, err := a.find(ctx, q, p)
+	if e != nil || err != nil {
+		return nil, e, err
+	}
+	if (p.Type == "PERFORM" && tx.State != StatePerformed && tx.State != StateCancelledRefund) ||
+		(p.Type == "CANCEL" && tx.State != StateCancelledRefund) {
+		return nil, errCannotPerform(), nil
+	}
+	if err := q.UpsertPaymeFiscalReceipt(ctx, sqlc.UpsertPaymeFiscalReceiptParams{PaymeTxID: tx.ID, Type: p.Type, FiscalData: p.FiscalData}); err != nil {
+		return nil, nil, err
+	}
+	if p.Type == "PERFORM" {
+		if link, ok := data["qr_code_url"].(string); ok && safeLink(link) {
+			if err := a.ledger.Receipt(ctx, q, tx.PaymentID, link); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return map[string]any{"success": true}, nil, nil
+}
+
+// safeLink accepts only an absolute https URL: it is shown to the payer.
+func safeLink(s string) bool {
+	if len(s) > 2048 {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
 // String keeps the merchant key out of logs if the adapter is ever printed.

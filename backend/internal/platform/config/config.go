@@ -89,9 +89,11 @@ type AuthConfig struct {
 	Argon2MaxConcurrent int
 }
 
-// PaymentsConfig: PAYMENTS_MODE is "disabled" (default) or "sandbox". Live
-// money is refused until the Payme contract and a legal payout model are
-// approved by the Product Owner (DECISIONS D4, D6).
+// PaymentsConfig: PAYMENTS_MODE is "disabled" (default), "sandbox" (Payme
+// test cabinet, test cards) or "live" (real money). Live runs only in
+// production, against the live checkout, behind the callback allowlist and
+// with the fiscal receipt fields filled in (DECISIONS D4, D9). The finder's
+// share stays pending_payout until a payout model is approved (D6).
 type PaymentsConfig struct {
 	Mode             string
 	PaymeMerchantID  string
@@ -102,12 +104,28 @@ type PaymentsConfig struct {
 	// from; callbacks from anywhere else are refused before the body is
 	// read. Required in production whenever payments are on.
 	PaymeAllowedIPs []netip.Prefix
+	// Fiscal receipt line Payme prints for each payment (CheckPerformTransaction
+	// "detail"): PAYME_FISCAL_IKPU (MXIK/IKPU code, 17 digits),
+	// PAYME_FISCAL_PACKAGE_CODE, PAYME_FISCAL_VAT_PERCENT (0–100),
+	// PAYME_FISCAL_TITLE. Required in live mode; the values come from the
+	// accountant (tasnif.soliq.uz).
+	FiscalIKPU        string
+	FiscalPackageCode string
+	FiscalVATPercent  int
+	FiscalTitle       string
 }
 
 const (
 	PaymentsDisabled = "disabled"
 	PaymentsSandbox  = "sandbox"
+	PaymentsLive     = "live"
+
+	PaymeSandboxCheckout = "https://checkout.test.paycom.uz"
+	PaymeLiveCheckout    = "https://checkout.paycom.uz"
 )
+
+// On reports whether a payment provider is configured at all.
+func (p PaymentsConfig) On() bool { return p.Mode == PaymentsSandbox || p.Mode == PaymentsLive }
 
 type ClaimsConfig struct {
 	ReviewTTL time.Duration // finder must answer a claim within this
@@ -171,6 +189,11 @@ type CORSConfig struct {
 // in production code, a map in tests).
 func Load(lookup func(string) (string, bool)) (*Config, error) {
 	l := loader{lookup: lookup}
+	paymentsMode := l.str("PAYMENTS_MODE", PaymentsDisabled)
+	checkoutDefault := PaymeSandboxCheckout
+	if paymentsMode == PaymentsLive {
+		checkoutDefault = PaymeLiveCheckout
+	}
 
 	cfg := &Config{
 		Env: Env(l.str("APP_ENV", string(EnvDevelopment))),
@@ -232,12 +255,16 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			EmailScore: l.int("MATCH_EMAIL_SCORE", 70),
 		},
 		Payments: PaymentsConfig{
-			Mode:             l.str("PAYMENTS_MODE", PaymentsDisabled),
-			PaymeMerchantID:  l.str("PAYME_MERCHANT_ID", ""),
-			PaymeKey:         l.str("PAYME_KEY", ""),
-			PaymeCheckoutURL: strings.TrimRight(l.str("PAYME_CHECKOUT_URL", "https://checkout.test.paycom.uz"), "/"),
-			PaymeAccount:     l.str("PAYME_ACCOUNT_FIELD", "order_id"),
-			PaymeAllowedIPs:  l.prefixes("PAYME_ALLOWED_IPS"),
+			Mode:              paymentsMode,
+			PaymeMerchantID:   l.str("PAYME_MERCHANT_ID", ""),
+			PaymeKey:          l.str("PAYME_KEY", ""),
+			PaymeCheckoutURL:  strings.TrimRight(l.str("PAYME_CHECKOUT_URL", checkoutDefault), "/"),
+			PaymeAccount:      l.str("PAYME_ACCOUNT_FIELD", "order_id"),
+			PaymeAllowedIPs:   l.prefixes("PAYME_ALLOWED_IPS"),
+			FiscalIKPU:        l.str("PAYME_FISCAL_IKPU", ""),
+			FiscalPackageCode: l.str("PAYME_FISCAL_PACKAGE_CODE", ""),
+			FiscalVATPercent:  l.int("PAYME_FISCAL_VAT_PERCENT", -1),
+			FiscalTitle:       l.str("PAYME_FISCAL_TITLE", "Topamiz: topilgan buyum uchun mukofot"),
 		},
 		RateLimitMultiplier: l.int("RATE_LIMIT_MULTIPLIER", 1),
 		Claims: ClaimsConfig{
@@ -346,10 +373,42 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		if cfg.Env == EnvProduction && len(cfg.Payments.PaymeAllowedIPs) == 0 {
 			l.errs = append(l.errs, errors.New("PAYME_ALLOWED_IPS: required in production when payments are on (Payme's callback addresses)"))
 		}
-	case "live":
-		l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: not enabled — needs the Payme contract and an approved payout model (DECISIONS D4, D6)"))
+	case PaymentsLive:
+		p := cfg.Payments
+		if p.PaymeMerchantID == "" || p.PaymeKey == "" {
+			l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: PAYME_MERCHANT_ID and PAYME_KEY are required"))
+		}
+		if cfg.Env != EnvProduction {
+			l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: only with APP_ENV=production (use sandbox elsewhere)"))
+		}
+		if p.PaymeCheckoutURL != PaymeLiveCheckout {
+			l.errs = append(l.errs, fmt.Errorf("PAYME_CHECKOUT_URL: live mode needs %s", PaymeLiveCheckout))
+		}
+		if len(p.PaymeAllowedIPs) == 0 {
+			l.errs = append(l.errs, errors.New("PAYME_ALLOWED_IPS: required in live mode (Payme's callback addresses)"))
+		}
+		if p.FiscalIKPU == "" || p.FiscalPackageCode == "" || p.FiscalVATPercent < 0 {
+			l.errs = append(l.errs, errors.New("PAYMENTS_MODE=live: PAYME_FISCAL_IKPU, PAYME_FISCAL_PACKAGE_CODE and PAYME_FISCAL_VAT_PERCENT are required (fiscal receipt)"))
+		}
 	default:
 		l.errs = append(l.errs, fmt.Errorf("PAYMENTS_MODE: unsupported value %q", cfg.Payments.Mode))
+	}
+	if p := cfg.Payments; p.On() {
+		if p.FiscalIKPU != "" && !digits(p.FiscalIKPU, 17, 17) {
+			l.errs = append(l.errs, errors.New("PAYME_FISCAL_IKPU: 17 digits (MXIK code)"))
+		}
+		if p.FiscalPackageCode != "" && !digits(p.FiscalPackageCode, 1, 20) {
+			l.errs = append(l.errs, errors.New("PAYME_FISCAL_PACKAGE_CODE: digits only"))
+		}
+		if p.FiscalVATPercent > 100 || p.FiscalVATPercent < -1 {
+			l.errs = append(l.errs, errors.New("PAYME_FISCAL_VAT_PERCENT: between 0 and 100"))
+		}
+		if (p.FiscalIKPU == "") != (p.FiscalPackageCode == "") || (p.FiscalIKPU != "" && p.FiscalVATPercent < 0) {
+			l.errs = append(l.errs, errors.New("PAYME_FISCAL_*: set IKPU, package code and VAT percent together"))
+		}
+		if t := strings.TrimSpace(p.FiscalTitle); t == "" || len([]rune(t)) > 128 {
+			l.errs = append(l.errs, errors.New("PAYME_FISCAL_TITLE: 1–128 characters"))
+		}
 	}
 	if cfg.RateLimitMultiplier < 1 || cfg.RateLimitMultiplier > 1000 {
 		l.errs = append(l.errs, errors.New("RATE_LIMIT_MULTIPLIER: between 1 and 1000"))
@@ -493,4 +552,17 @@ func (l *loader) list(key string, def []string) []string {
 		}
 	}
 	return out
+}
+
+// digits reports whether s is only ASCII digits, with length in [min, max].
+func digits(s string, min, max int) bool {
+	if len(s) < min || len(s) > max {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

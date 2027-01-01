@@ -230,6 +230,7 @@ type Querier interface {
 	SetLostFeedback(ctx context.Context, arg SetLostFeedbackParams) (Match, error)
 	// Claims set confirmed (ownership verified) or rejected (claim rejected).
 	SetMatchStatus(ctx context.Context, arg SetMatchStatusParams) (int64, error)
+	SetPaymentReceiptURL(ctx context.Context, arg SetPaymentReceiptURLParams) error
 	SetPaymentStatus(ctx context.Context, arg SetPaymentStatusParams) (Payment, error)
 	SetUserLocale(ctx context.Context, arg SetUserLocaleParams) (User, error)
 	SetUserRoleByEmail(ctx context.Context, arg SetUserRoleByEmailParams) (User, error)
@@ -249,6 +250,7 @@ type Querier interface {
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (User, error)
 	UpsertMatch(ctx context.Context, arg UpsertMatchParams) (UpsertMatchRow, error)
+	UpsertPaymeFiscalReceipt(ctx context.Context, arg UpsertPaymeFiscalReceiptParams) error
 	UserStats(ctx context.Context) (UserStatsRow, error)
 	WaitingPaymeTx(ctx context.Context, paymentID uuid.UUID) (PaymeTransaction, error)
 }

@@ -265,6 +265,15 @@ type OneTimeToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type PaymeFiscalReceipt struct {
+	ID         uuid.UUID `json:"id"`
+	PaymeTxID  uuid.UUID `json:"payme_tx_id"`
+	Type       string    `json:"type"`
+	FiscalData []byte    `json:"fiscal_data"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type PaymeTransaction struct {
 	ID          uuid.UUID `json:"id"`
 	PaymeID     string    `json:"payme_id"`
@@ -295,6 +304,7 @@ type Payment struct {
 	RefundedAt   *time.Time `json:"refunded_at"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+	ReceiptUrl   *string    `json:"receipt_url"`
 }
 
 type PlatformSetting struct {

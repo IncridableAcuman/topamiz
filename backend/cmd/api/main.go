@@ -90,11 +90,18 @@ func run() error {
 	}
 
 	var paymeCfg *payme.Config
-	if cfg.Payments.Mode == config.PaymentsSandbox {
-		paymeCfg = &payme.Config{MerchantID: cfg.Payments.PaymeMerchantID, Key: cfg.Payments.PaymeKey,
-			CheckoutURL: cfg.Payments.PaymeCheckoutURL, AccountField: cfg.Payments.PaymeAccount,
-			AllowedIPs: cfg.Payments.PaymeAllowedIPs}
-		log.Warn("payments: Payme SANDBOX mode — no real money is taken")
+	if p := cfg.Payments; p.On() {
+		paymeCfg = &payme.Config{MerchantID: p.PaymeMerchantID, Key: p.PaymeKey,
+			CheckoutURL: p.PaymeCheckoutURL, AccountField: p.PaymeAccount,
+			AllowedIPs: p.PaymeAllowedIPs, Live: p.Mode == config.PaymentsLive}
+		if p.FiscalIKPU != "" {
+			paymeCfg.Fiscal = &payme.Fiscal{Title: p.FiscalTitle, IKPU: p.FiscalIKPU, PackageCode: p.FiscalPackageCode, VATPercent: p.FiscalVATPercent}
+		}
+		if paymeCfg.Live {
+			log.Info("payments: Payme LIVE mode — real money", "checkout", p.PaymeCheckoutURL, "fiscal_receipt", paymeCfg.Fiscal != nil)
+		} else {
+			log.Warn("payments: Payme SANDBOX mode — no real money is taken", "fiscal_receipt", paymeCfg.Fiscal != nil)
+		}
 	}
 
 	application := app.New(app.Deps{

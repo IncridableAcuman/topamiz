@@ -48,13 +48,14 @@ type View struct {
 	Payment         *PaymentView `json:"payment"`
 	Can             Actions      `json:"can"`
 	PaymentsEnabled bool         `json:"payments_enabled"`
+	PaymentsSandbox bool         `json:"payments_sandbox"`
 	MinAmount       int64        `json:"min_amount"`
 	MaxAmount       int64        `json:"max_amount"`
 }
 
 func (s *Service) view(ctx context.Context, c claims.Parties, role string) (View, error) {
 	v := View{ClaimID: c.ID, Role: role, Status: StatusNone, MaxRounds: MaxRounds, Events: []Event{},
-		PaymentsEnabled: s.PaymentsEnabled(), MinAmount: MinAmount, MaxAmount: MaxAmount}
+		PaymentsEnabled: s.PaymentsEnabled(), PaymentsSandbox: s.PaymentsEnabled() && s.Provider.Sandbox(), MinAmount: MinAmount, MaxAmount: MaxAmount}
 	bps, err := s.q.GetCommissionBps(ctx)
 	if err != nil {
 		return v, err
@@ -131,14 +132,18 @@ type PaymentView struct {
 	PayoutStatus string     `json:"payout_status"`
 	PaidAt       *time.Time `json:"paid_at"`
 	RefundedAt   *time.Time `json:"refunded_at"`
+	ReceiptURL   *string    `json:"receipt_url"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 func paymentView(p sqlc.Payment, role string, claimID uuid.UUID, title string) PaymentView {
+	if role == RolePayee {
+		p.ReceiptUrl = nil // the fiscal receipt is the payer's
+	}
 	return PaymentView{ID: p.ID, ClaimID: claimID, ListingTitle: title, Role: role, Provider: p.Provider, Status: p.Status, Amount: p.Amount,
 		Commission: p.Commission, FinderAmount: p.FinderAmount, PayoutStatus: p.PayoutStatus, PaidAt: p.PaidAt, RefundedAt: p.RefundedAt,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+		ReceiptURL: p.ReceiptUrl, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
 // paymentViews resolves each payment's claim; viewer nil means staff.

@@ -104,7 +104,7 @@ func (q *Queries) CreatePaymeTx(ctx context.Context, arg CreatePaymeTxParams) (P
 const createPayment = `-- name: CreatePayment :one
 INSERT INTO payments (agreement_id, payer_id, payee_id, provider, amount, commission, finder_amount)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at
+RETURNING id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url
 `
 
 type CreatePaymentParams struct {
@@ -143,6 +143,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.RefundedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptUrl,
 	)
 	return i, err
 }
@@ -287,7 +288,7 @@ func (q *Queries) GetPaymeTxForUpdate(ctx context.Context, paymeID string) (Paym
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments WHERE id = $1
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments WHERE id = $1
 `
 
 func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (Payment, error) {
@@ -308,12 +309,13 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 		&i.RefundedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptUrl,
 	)
 	return i, err
 }
 
 const getPaymentForUpdate = `-- name: GetPaymentForUpdate :one
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments WHERE id = $1 FOR UPDATE
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetPaymentForUpdate(ctx context.Context, id uuid.UUID) (Payment, error) {
@@ -334,6 +336,7 @@ func (q *Queries) GetPaymentForUpdate(ctx context.Context, id uuid.UUID) (Paymen
 		&i.RefundedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptUrl,
 	)
 	return i, err
 }
@@ -363,7 +366,7 @@ func (q *Queries) InsertRewardEvent(ctx context.Context, arg InsertRewardEventPa
 }
 
 const listPaymentsByStatus = `-- name: ListPaymentsByStatus :many
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments
 WHERE cardinality($1::text[]) = 0 OR status = ANY($1::text[])
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
@@ -399,6 +402,7 @@ func (q *Queries) ListPaymentsByStatus(ctx context.Context, arg ListPaymentsBySt
 			&i.RefundedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReceiptUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -411,7 +415,7 @@ func (q *Queries) ListPaymentsByStatus(ctx context.Context, arg ListPaymentsBySt
 }
 
 const listPaymentsForAgreement = `-- name: ListPaymentsForAgreement :many
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments WHERE agreement_id = $1 ORDER BY created_at DESC
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments WHERE agreement_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListPaymentsForAgreement(ctx context.Context, agreementID uuid.UUID) ([]Payment, error) {
@@ -438,6 +442,7 @@ func (q *Queries) ListPaymentsForAgreement(ctx context.Context, agreementID uuid
 			&i.RefundedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReceiptUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -450,7 +455,7 @@ func (q *Queries) ListPaymentsForAgreement(ctx context.Context, agreementID uuid
 }
 
 const listPaymentsForUser = `-- name: ListPaymentsForUser :many
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments
 WHERE payer_id = $1 OR payee_id = $1
 ORDER BY created_at DESC
 LIMIT 100
@@ -480,6 +485,7 @@ func (q *Queries) ListPaymentsForUser(ctx context.Context, userID uuid.UUID) ([]
 			&i.RefundedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ReceiptUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -524,7 +530,7 @@ func (q *Queries) ListRewardEvents(ctx context.Context, agreementID uuid.UUID) (
 }
 
 const livePaymentForAgreement = `-- name: LivePaymentForAgreement :one
-SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at FROM payments
+SELECT id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url FROM payments
 WHERE agreement_id = $1 AND status IN ('pending', 'paid', 'refund_requested')
 LIMIT 1
 `
@@ -547,6 +553,7 @@ func (q *Queries) LivePaymentForAgreement(ctx context.Context, agreementID uuid.
 		&i.RefundedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptUrl,
 	)
 	return i, err
 }
@@ -666,12 +673,26 @@ func (q *Queries) SetCommissionBps(ctx context.Context, bps int32) error {
 	return err
 }
 
+const setPaymentReceiptURL = `-- name: SetPaymentReceiptURL :exec
+UPDATE payments SET receipt_url = $1 WHERE id = $2
+`
+
+type SetPaymentReceiptURLParams struct {
+	ReceiptUrl *string   `json:"receipt_url"`
+	ID         uuid.UUID `json:"id"`
+}
+
+func (q *Queries) SetPaymentReceiptURL(ctx context.Context, arg SetPaymentReceiptURLParams) error {
+	_, err := q.db.Exec(ctx, setPaymentReceiptURL, arg.ReceiptUrl, arg.ID)
+	return err
+}
+
 const setPaymentStatus = `-- name: SetPaymentStatus :one
 UPDATE payments
 SET status = $2, payout_status = $3, paid_at = COALESCE($4, paid_at),
     refunded_at = COALESCE($5, refunded_at)
 WHERE id = $1
-RETURNING id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at
+RETURNING id, agreement_id, payer_id, payee_id, provider, status, amount, commission, finder_amount, payout_status, paid_at, refunded_at, created_at, updated_at, receipt_url
 `
 
 type SetPaymentStatusParams struct {
@@ -706,6 +727,7 @@ func (q *Queries) SetPaymentStatus(ctx context.Context, arg SetPaymentStatusPara
 		&i.RefundedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReceiptUrl,
 	)
 	return i, err
 }
@@ -801,6 +823,23 @@ func (q *Queries) UpdatePaymeTx(ctx context.Context, arg UpdatePaymeTxParams) (P
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const upsertPaymeFiscalReceipt = `-- name: UpsertPaymeFiscalReceipt :exec
+INSERT INTO payme_fiscal_receipts (payme_tx_id, type, fiscal_data)
+VALUES ($1, $2, $3)
+ON CONFLICT (payme_tx_id, type) DO UPDATE SET fiscal_data = EXCLUDED.fiscal_data
+`
+
+type UpsertPaymeFiscalReceiptParams struct {
+	PaymeTxID  uuid.UUID `json:"payme_tx_id"`
+	Type       string    `json:"type"`
+	FiscalData []byte    `json:"fiscal_data"`
+}
+
+func (q *Queries) UpsertPaymeFiscalReceipt(ctx context.Context, arg UpsertPaymeFiscalReceiptParams) error {
+	_, err := q.db.Exec(ctx, upsertPaymeFiscalReceipt, arg.PaymeTxID, arg.Type, arg.FiscalData)
+	return err
 }
 
 const waitingPaymeTx = `-- name: WaitingPaymeTx :one

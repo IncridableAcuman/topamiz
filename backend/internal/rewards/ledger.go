@@ -126,3 +126,12 @@ func (l Ledger) Refunded(ctx context.Context, q *sqlc.Queries, id uuid.UUID, pro
 	return l.s.Audit.Record(ctx, q, audit.Entry{Action: audit.PaymentRefunded, TargetType: "payment", TargetID: pay.ID.String(),
 		Metadata: map[string]any{"provider": provider, "amount": pay.Amount}})
 }
+
+// Receipt stores the fiscal receipt link of a payment the provider took.
+func (l Ledger) Receipt(ctx context.Context, q *sqlc.Queries, id uuid.UUID, url string) error {
+	pay, _, err := l.lock(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	return q.SetPaymentReceiptURL(ctx, sqlc.SetPaymentReceiptURLParams{ID: pay.ID, ReceiptUrl: &url})
+}

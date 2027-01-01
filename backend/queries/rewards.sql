@@ -101,6 +101,14 @@ SELECT * FROM payme_transactions
 WHERE payme_time >= @from_ms AND payme_time <= @to_ms
 ORDER BY payme_time;
 
+-- name: UpsertPaymeFiscalReceipt :exec
+INSERT INTO payme_fiscal_receipts (payme_tx_id, type, fiscal_data)
+VALUES (@payme_tx_id, @type, @fiscal_data)
+ON CONFLICT (payme_tx_id, type) DO UPDATE SET fiscal_data = EXCLUDED.fiscal_data;
+
+-- name: SetPaymentReceiptURL :exec
+UPDATE payments SET receipt_url = @receipt_url WHERE id = @id;
+
 -- name: PaymentStats :one
 SELECT
   count(*) FILTER (WHERE status = 'paid')::int                                        AS paid,

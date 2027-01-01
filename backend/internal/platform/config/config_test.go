@@ -163,8 +163,65 @@ func TestPaymentsMode(t *testing.T) {
 		t.Fatalf("live checkout in sandbox: %v", err)
 	}
 	base["PAYMENTS_MODE"] = "live"
-	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "not enabled") {
-		t.Fatalf("live must be refused: %v", err)
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "only with APP_ENV=production") {
+		t.Fatalf("live outside production must be refused: %v", err)
+	}
+}
+
+// prodLive is a production config with live Payme fully set up.
+func prodLive() map[string]string {
+	return map[string]string{"APP_ENV": "production", "REDIS_URL": "rediss://red-x:6379", "COOKIE_SECURE": "true",
+		"DATABASE_URL": "postgresql://u:p@ep-quiet-sky-123456.us-east-2.aws.neon.tech/neondb?sslmode=require",
+		"JWT_SECRET":   strings.Repeat("s", 40), "MEDIA_SIGNING_KEY": strings.Repeat("m", 40), "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "b", "S3_USE_SSL": "true",
+		"APP_BASE_URL": "https://topamiz.onrender.com", "CORS_ALLOWED_ORIGINS": "https://topamiz.onrender.com",
+		"DATA_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"PAYMENTS_MODE":       "live", "PAYME_MERCHANT_ID": "m", "PAYME_KEY": "k", "PAYME_ALLOWED_IPS": "185.234.113.0/28",
+		"PAYME_FISCAL_IKPU": "10305008001000000", "PAYME_FISCAL_PACKAGE_CODE": "1545643", "PAYME_FISCAL_VAT_PERCENT": "12"}
+}
+
+func TestPaymentsLive(t *testing.T) {
+	cfg, err := Load(env(prodLive()))
+	if err != nil {
+		t.Fatalf("complete live config rejected: %v", err)
+	}
+	p := cfg.Payments
+	if p.PaymeCheckoutURL != PaymeLiveCheckout || !p.On() || p.FiscalVATPercent != 12 || p.FiscalTitle == "" {
+		t.Fatalf("live defaults: %+v", p)
+	}
+	cases := []struct {
+		name, key, value, want string
+	}{
+		{"sandbox checkout", "PAYME_CHECKOUT_URL", "https://checkout.test.paycom.uz", "live mode needs"},
+		{"no allowlist", "PAYME_ALLOWED_IPS", "", "PAYME_ALLOWED_IPS"},
+		{"no key", "PAYME_KEY", "", "PAYME_MERCHANT_ID and PAYME_KEY"},
+		{"no IKPU", "PAYME_FISCAL_IKPU", "", "fiscal receipt"},
+		{"short IKPU", "PAYME_FISCAL_IKPU", "1030500800", "17 digits"},
+		{"letters in package code", "PAYME_FISCAL_PACKAGE_CODE", "15x", "digits only"},
+		{"no VAT", "PAYME_FISCAL_VAT_PERCENT", "-1", "fiscal receipt"},
+		{"VAT over 100", "PAYME_FISCAL_VAT_PERCENT", "112", "between 0 and 100"},
+		{"development", "APP_ENV", "development", "only with APP_ENV=production"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := prodLive()
+			m[c.key] = c.value
+			if c.value == "" {
+				delete(m, c.key)
+			}
+			if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want %q, got %v", c.want, err)
+			}
+		})
+	}
+	// Sandbox may carry fiscal fields (to test receipts) but not half of them.
+	m := prodLive()
+	m["PAYMENTS_MODE"], m["PAYME_CHECKOUT_URL"] = "sandbox", PaymeSandboxCheckout
+	if _, err := Load(env(m)); err != nil {
+		t.Fatalf("sandbox with fiscal fields: %v", err)
+	}
+	delete(m, "PAYME_FISCAL_PACKAGE_CODE")
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "together") {
+		t.Fatalf("partial fiscal fields: %v", err)
 	}
 }
 

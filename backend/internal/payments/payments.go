@@ -25,6 +25,8 @@ type Checkout struct {
 // Provider is one payment provider (Payme now; Click and Uzum later).
 type Provider interface {
 	Name() string
+	// Sandbox reports a test cabinet: no real money is taken.
+	Sandbox() bool
 	// CheckoutURL is where the payer is sent to pay.
 	CheckoutURL(c Checkout) (string, error)
 }
@@ -42,6 +44,8 @@ type Ledger interface {
 	// Refunded: the provider returned taken money; ErrNotRefundable when the
 	// finder's share has already been paid out.
 	Refunded(ctx context.Context, q *sqlc.Queries, paymentID uuid.UUID, provider string, at time.Time) error
+	// Receipt records the fiscal receipt link (https) of a taken payment.
+	Receipt(ctx context.Context, q *sqlc.Queries, paymentID uuid.UUID, url string) error
 }
 
 var (
